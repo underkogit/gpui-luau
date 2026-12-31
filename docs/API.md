@@ -61,6 +61,8 @@ Runtime modules (`crates/luau_ui/src/runtime`):
 | `FILL`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT` | — | Sides for `Dock(...)`. |
 | `draw.RoundedBox` | `draw.RoundedBox(radius, x, y, w, h, color)` | Rounded rectangle (draw-command queue entry). |
 | `draw.Line` | `draw.Line(x1, y1, x2, y2, color)` | Line segment. |
+| `draw.DrawText` | `draw.DrawText(text, font, x, y, color, xAlign)` | Text command. `font` is accepted for API compatibility (one font is rendered); `xAlign` = `TEXT_ALIGN_LEFT/CENTER/RIGHT` (horizontal; `y` is the vertical center). Outside `Paint` the coordinates are viewport-absolute and the command persists across frames; inside `Paint` they are widget-local. |
+| `TEXT_ALIGN_LEFT/CENTER/RIGHT` | — | Alignment constants for `draw.DrawText` (0/1/2). |
 | `vgui.Create` | `vgui.Create(class [, parent]) -> widget` | Widget factory (built-in and registered classes). |
 | `vgui.Register` | `vgui.Register(class, PANEL [, base])` | Register a user-defined class (see §3.1). |
 | `vgui.GetWindows` | `vgui.GetWindows() -> table` | Array (1-based) of running `WinFrame`s. |

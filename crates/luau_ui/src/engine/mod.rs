@@ -44,8 +44,9 @@ pub enum DrawCmd {
         y: f32,
         text: String,
         color: crate::Color,
-        /// true — center at (x, y); false — left edge at (x, y).
-        center: bool,
+        /// Horizontal alignment: 0 = left, 1 = center, 2 = right
+        /// (TEXT_ALIGN_LEFT/CENTER/RIGHT); y is the vertical center.
+        align: u8,
     },
 }
 

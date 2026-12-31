@@ -360,7 +360,7 @@ impl EguiEngine {
                         y: bar.center().y,
                         text: title,
                         color: crate::Color::new(255, 255, 255, 255),
-                        center: true,
+                        align: 1,
                     });
                 }
             }
@@ -402,7 +402,7 @@ impl EguiEngine {
                 y: pos.y,
                 text,
                 color: tc,
-                center,
+                align: if center { 1 } else { 0 },
             });
         }
 
@@ -482,16 +482,16 @@ pub(super) fn draw_cmd(painter: &Painter, offset: Pos2, cmd: &DrawCmd, font: &Fo
             y,
             text,
             color,
-            center,
+            align,
         } => {
-            let align = if *center {
-                Align2::CENTER_CENTER
-            } else {
-                Align2::LEFT_CENTER
+            let anchor = match *align {
+                1 => Align2::CENTER_CENTER,
+                2 => Align2::RIGHT_CENTER,
+                _ => Align2::LEFT_CENTER,
             };
             painter.text(
                 Pos2::new(offset.x + x, offset.y + y),
-                align,
+                anchor,
                 text.clone(),
                 font.clone(),
                 to_color32(color),
@@ -538,13 +538,13 @@ fn offset_cmd(cmd: &DrawCmd, dx: f32, dy: f32) -> DrawCmd {
             y,
             text,
             color,
-            center,
+            align,
         } => DrawCmd::Text {
             x: x + dx,
             y: y + dy,
             text: text.clone(),
             color: color.clone(),
-            center: *center,
+            align: *align,
         },
     }
 }

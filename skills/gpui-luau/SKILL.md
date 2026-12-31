@@ -66,6 +66,7 @@ Globals: `print(...)`, `ScreenSize()`, `ScreenCenter(n)`, `Color(r,g,b[,a])`,
 main script's directory),
 `color_white`, `color_black`, `FILL/TOP/BOTTOM/LEFT/RIGHT`,
 `draw.RoundedBox(radius,x,y,w,h,color)`, `draw.Line(x1,y1,x2,y2,color)`,
+`draw.DrawText(text,font,x,y,color,xAlign)` + `TEXT_ALIGN_LEFT/CENTER/RIGHT`,
 `vgui.Create(class [, parent])`, `vgui.GetWindows()`,
 `vgui.Register(class, PANEL [, base])`.
 

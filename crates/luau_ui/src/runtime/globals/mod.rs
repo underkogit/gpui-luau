@@ -80,6 +80,10 @@ pub fn register(
     ] {
         g.set(name, value)?;
     }
+    // --- TEXT_ALIGN_* constants (for draw.DrawText xAlign) ---------------------
+    g.set("TEXT_ALIGN_LEFT", 0.0f64)?;
+    g.set("TEXT_ALIGN_CENTER", 1.0f64)?;
+    g.set("TEXT_ALIGN_RIGHT", 2.0f64)?;
 
     // --- draw.RoundedBox / draw.Line -------------------------------------------
     let draw = lua.create_table()?;
@@ -119,6 +123,29 @@ pub fn register(
                             y2: y2 as f32,
                             color: c,
                             width: 1.0,
+                        });
+                    Ok(())
+                },
+            )?,
+        )?;
+        // --- draw.DrawText(text, font, x, y, color, xAlign) ---------------------
+        // The font argument is accepted for API compatibility (a single font is
+        // rendered for now); xAlign: TEXT_ALIGN_LEFT/CENTER/RIGHT.
+        let q = queue.clone();
+        draw.set(
+            "DrawText",
+            lua.create_function(
+                move |_, (text, font, x, y, color, align): (String, String, f64, f64, Table, i64)| {
+                    let _ = font;
+                    let c = read_color(&color)?;
+                    q.lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(DrawCmd::Text {
+                            x: x as f32,
+                            y: y as f32,
+                            text,
+                            color: c,
+                            align: align.clamp(0, 2) as u8,
                         });
                     Ok(())
                 },

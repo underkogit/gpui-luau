@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 use eframe::egui::{CornerRadius, FontId, Pos2, Rect};
 use mlua::Table;
 
-use crate::engine::{Engine, EngineCtx};
+use crate::engine::{DrawCmd, Engine, EngineCtx};
 use crate::runtime::convert::{read_color, to_color32};
 
 use self::draw::draw_cmd;
@@ -39,6 +39,9 @@ pub struct EguiEngine {
     known_viewports: HashSet<u64>,
     /// Last known inner size of each secondary window (for "resize").
     last_sizes: HashMap<u64, (f32, f32)>,
+    /// Persistent draw.* commands outside Paint callbacks: taken from the
+    /// queue once and repainted every frame (viewport-absolute coordinates).
+    static_cmds: Vec<DrawCmd>,
 }
 
 impl EguiEngine {
@@ -49,6 +52,7 @@ impl EguiEngine {
             draw_index: 0,
             known_viewports: HashSet::new(),
             last_sizes: HashMap::new(),
+            static_cmds: Vec::new(),
         }
     }
 }
@@ -120,15 +124,6 @@ impl Engine for EguiEngine {
         }
 
         // --- 3. painting ------------------------------------------------------
-        // Queue tail (draw.* outside Paint callbacks) — paint in absolute coordinates.
-        // The lock is only for take; the guard drops at the end of the expression.
-        let tail = std::mem::take(&mut *ctx.queue.lock().unwrap_or_else(|e| e.into_inner()));
-        let font = self.font.clone();
-        let painter = ctx.ui.painter();
-        for cmd in &tail {
-            draw_cmd(&painter, Pos2::ZERO, cmd, &font);
-        }
-
         if resized {
             for root in &roots {
                 emit_resize(ctx.lua, root, sw as f64, sh as f64);
@@ -145,6 +140,20 @@ impl Engine for EguiEngine {
                 continue;
             }
             self.draw_widget(ctx, widget, rect, None);
+        }
+
+        // Queue tail (draw.* outside Paint callbacks) — painted AFTER the
+        // widgets, so it is not covered by their backgrounds; coordinates are
+        // viewport-absolute (0,0 = client top-left). The commands are kept in
+        // `static_cmds` and repainted every frame (persistent, GMod-like);
+        // the lock is only for take, the guard drops at the end of the
+        // expression.
+        let taken = std::mem::take(&mut *ctx.queue.lock().unwrap_or_else(|e| e.into_inner()));
+        self.static_cmds.extend(taken);
+        let font = self.font.clone();
+        let painter = ctx.ui.painter();
+        for cmd in &self.static_cmds {
+            draw_cmd(&painter, Pos2::ZERO, cmd, &font);
         }
 
         // --- 4. secondary windows: viewports + buffers + commands + closes ---------
