@@ -55,6 +55,8 @@ Runtime modules (`crates/luau_ui/src/runtime`):
 | `print` | `print(...)` | Prints the arguments joined by two spaces (stdout). |
 | `ScreenSize` | `ScreenSize() -> w, h` | Client area size of the main window (egui points). |
 | `ScreenCenter` | `ScreenCenter(n) -> cx, cy` | Center of monitor #`n` in physical pixels. |
+| `gui.MousePos` | `gui.MousePos() -> x, y` | Cursor position in client-area coordinates; `0, 0` when not visible. |
+| `input.GetCursorPos` | `input.GetCursorPos() -> x, y` | Same as `gui.MousePos()` (GMod-style alias). |
 | `include` | `include(path) -> value` | Reads a .luau file relative to the main script's directory and evaluates it in the same VM (multi-file projects). |
 | `Color` | `Color(r, g, b [, a]) -> table` | Color table `{r, g, b, a}` (0..255); `a` defaults to 255. |
 | `color_white`, `color_black` | — | Color presets. |

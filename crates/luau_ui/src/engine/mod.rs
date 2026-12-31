@@ -75,6 +75,9 @@ pub struct EngineCtx<'a> {
     pub queue: &'a std::sync::Mutex<Vec<DrawCmd>>,
     /// Window size (updated by the render; read by the global `ScreenSize()`).
     pub screen_size: &'a std::sync::Mutex<(f32, f32)>,
+    /// Cursor position in client coords (updated by the render; read by
+    /// `gui.MousePos()` / `input.GetCursorPos()`).
+    pub mouse_pos: &'a std::sync::Mutex<(f32, f32)>,
     /// Window registry (WinFrame): specs + real bounds (task 07).
     pub registry: &'a Arc<Mutex<WindowRegistry>>,
     /// Event queue from secondary-window viewports: (widget uid, event name).

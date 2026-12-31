@@ -62,6 +62,7 @@ Working example: `demos/rust_ext`.
 ## Luau API cheat sheet
 
 Globals: `print(...)`, `ScreenSize()`, `ScreenCenter(n)`, `Color(r,g,b[,a])`,
+`gui.MousePos()` / `input.GetCursorPos()` (cursor in client coords),
 `include(path)` (multi-file projects: evaluates another .luau relative to the
 main script's directory),
 `color_white`, `color_black`, `FILL/TOP/BOTTOM/LEFT/RIGHT`,

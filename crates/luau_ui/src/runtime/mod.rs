@@ -188,6 +188,9 @@ pub struct Runtime {
     queue: Arc<Mutex<Vec<DrawCmd>>>,
     /// Window size (shared with the global `ScreenSize()`).
     screen_size: Arc<Mutex<(f32, f32)>>,
+    /// Cursor position in client coords (shared with `gui.MousePos()` /
+    /// `input.GetCursorPos()`); 0,0 when the cursor is not visible.
+    mouse_pos: Arc<Mutex<(f32, f32)>>,
     /// WinFrame window registry (task 07).
     pub registry: Arc<Mutex<WindowRegistry>>,
     /// Events from secondary-window viewports: (widget uid, event name).
@@ -209,12 +212,14 @@ impl Runtime {
         let lua = Lua::new();
         let queue = Arc::new(Mutex::new(Vec::new()));
         let screen_size = Arc::new(Mutex::new((1280.0, 720.0)));
+        let mouse_pos = Arc::new(Mutex::new((0.0, 0.0)));
         let registry = Arc::new(Mutex::new(WindowRegistry::default()));
         let monitors = Arc::new(collect_monitors());
         globals::register(
             &lua,
             queue.clone(),
             screen_size.clone(),
+            mouse_pos.clone(),
             registry.clone(),
             monitors.clone(),
         )?;
@@ -224,6 +229,7 @@ impl Runtime {
             engine: EguiEngine::new(),
             queue,
             screen_size,
+            mouse_pos,
             registry,
             events: Arc::new(Mutex::new(Vec::new())),
             buffers: Arc::new(Mutex::new(HashMap::new())),
@@ -266,6 +272,7 @@ impl Runtime {
             ui,
             queue: &self.queue,
             screen_size: &self.screen_size,
+            mouse_pos: &self.mouse_pos,
             registry: &self.registry,
             events: &self.events,
             buffers: &self.buffers,

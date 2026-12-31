@@ -67,6 +67,16 @@ impl Engine for EguiEngine {
         if let Ok(mut g) = ctx.screen_size.lock() {
             *g = (sw, sh);
         }
+
+        // --- cursor position -> gui.MousePos() / input.GetCursorPos() -------
+        // Client-area coordinates; 0,0 when the pointer is not visible.
+        let pos = ctx.ui.ctx().input(|i| i.pointer.latest_pos());
+        if let Ok(mut m) = ctx.mouse_pos.lock() {
+            match pos {
+                Some(p) => *m = (p.x, p.y),
+                None => *m = (0.0, 0.0),
+            }
+        }
         let resized = self
             .last_screen
             .map(|s| (s.0 - sw).abs() > 0.5 || (s.1 - sh).abs() > 0.5)

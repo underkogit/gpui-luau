@@ -2,8 +2,9 @@
 //!
 //! Registered: `print`, `ScreenSize`, `Color` (+ `color_white`/`color_black`),
 //! the Dock constants (`FILL`/`TOP`/`BOTTOM`/`LEFT`/`RIGHT`), `draw.RoundedBox`,
-//! `draw.Line`, the `_roots` table (tree roots), `include(path)` (multi-file
-//! projects) and `vgui.Create(classname [, parent])`.
+//! `draw.Line`, `draw.DrawText` (+ `TEXT_ALIGN_*`), `gui.MousePos()` /
+//! `input.GetCursorPos()`, the `_roots` table (tree roots), `include(path)`
+//! (multi-file projects) and `vgui.Create(classname [, parent])`.
 //!
 //! The widget tree lives in Luau: every widget is a table with a methods metatable.
 //! Widget identity is the `_uid` counter (table comparison in Luau is unreliable).
@@ -29,6 +30,7 @@ pub fn register(
     lua: &Lua,
     queue: Arc<Mutex<Vec<DrawCmd>>>,
     screen_size: Arc<Mutex<(f32, f32)>>,
+    mouse_pos: Arc<Mutex<(f32, f32)>>,
     registry: Arc<Mutex<WindowRegistry>>,
     monitors: Arc<Vec<MonitorRect>>,
 ) -> mlua::Result<()> {
@@ -171,6 +173,20 @@ pub fn register(
             Ok((cx as f64, cy as f64))
         })?,
     )?;
+
+    // --- gui.MousePos() / input.GetCursorPos() -> x, y -----------------------
+    // Cursor position in client-area coordinates; 0,0 when not visible.
+    let mouse = mouse_pos.clone();
+    let get_pos = lua.create_function(move |_, ()| {
+        let (x, y) = *mouse.lock().unwrap_or_else(|e| e.into_inner());
+        Ok((x as f64, y as f64))
+    })?;
+    let gui = lua.create_table()?;
+    gui.set("MousePos", get_pos.clone())?;
+    g.set("gui", gui)?;
+    let input = lua.create_table()?;
+    input.set("GetCursorPos", get_pos)?;
+    g.set("input", input)?;
 
     // --- include(path): read a .luau file relative to the main script's directory
     // (the `_script_dir` global is set by `run()`) and evaluate it in the same VM.
