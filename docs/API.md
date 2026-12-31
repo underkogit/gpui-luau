@@ -317,7 +317,38 @@ Release builds have no watching (`watch = None`).
 
 ---
 
-## 12. Rust extensions (LuauExt)
+## 12. Derma-style widgets: Slider, ColorPalette, ColorCube, Tooltip, Tree
+
+Five more GMod Derma widgets on top of the built-in set. All are interactive:
+clicks/drag feed the generic click event (`On("click", fn)`), so `DoClick`
+and listeners work the same way as for buttons.
+
+| Class | Aliases | Fields | Methods |
+|---|---|---|---|
+| `Slider` | `DSlider` | `value` (0..1) | `SetValue(v)`, `GetValue()` |
+| `ColorPalette` | `DColorPalette` | `selected` (swatch index) | `GetColor()` |
+| `ColorCube` | `DColorCube` | `hue` (0..360) | `GetColor()` |
+| `Tooltip` | `DTooltip` | `text` | (none; shows near the cursor while hovered) |
+| `Tree` | `DTree` | `nodes`, `selected` | `Add(label [, parent]) -> index`, `GetSelected()` |
+
+Notes:
+
+- `Slider` normalizes the value to `0..1`; clicking or dragging anywhere on
+  the track sets it. The knob position follows the value.
+- `ColorPalette` is an 8x3 swatch grid (hue rows, like the Derma palette).
+  Click selects a swatch; `GetColor()` returns the selected color.
+- `ColorCube` paints a hue gradient; clicking sets the hue and moves the
+  white marker. `GetColor()` returns the full-saturation hue color.
+- `Tooltip` draws a floating text box next to the cursor only while its
+  (small) rectangle is hovered — put it on a marker widget, e.g. a label.
+- `Tree` nodes are added with `Add(label, parent)`; `parent = 0` (or omitted)
+  makes a root node. Clicking a folder row toggles its expansion (children of
+  a collapsed folder are hidden); clicking a leaf selects it (`GetSelected()`
+  returns the node index, `0` when nothing is selected).
+- Remember the usual rule: a panel/widget without `SetSize` or `Dock` is
+  `0x0`. Give the container `Dock(FILL)` or an explicit size.
+
+## 13. Rust extensions (LuauExt)
 
 Custom Rust functions for the VM are registered through the extension API:
 
@@ -351,7 +382,7 @@ luau_ui::run(&src, watch.as_deref(), exts)?;
 
 ---
 
-## 13. Build and tests
+## 14. Build and tests
 
 ```bash
 cargo check --workspace
@@ -364,7 +395,7 @@ Dependencies: `mlua` (Luau), `egui`/`eframe` 0.38, `winapi` (monitors/windows).
 
 ---
 
-## 14. Limitations and known nuances
+## 15. Limitations and known nuances
 
 - Fixed-width font (`CHAR_W = 7.5`): Cyrillic/Latin share the width; text
   overflow is clipped, not wrapped.

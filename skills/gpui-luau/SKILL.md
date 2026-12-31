@@ -74,8 +74,9 @@ main script's directory),
 Classes (aliases): `WinFrame`/`DFrame`/`Window` (real OS window), `Frame`
 (window inside a window), `DPanel`/`Panel`, `DButton`/`Button`,
 `DLabel`/`Label`, `DCheckBox`/`CheckBox`, `DScrollPanel`/`ScrollPanel`/
-`ScrollView`, `DPropertySheet`/`PropertySheet` + user classes via
-`vgui.Register`.
+`ScrollView`, `DPropertySheet`/`PropertySheet`, `DSlider`/`Slider`,
+`DColorPalette`/`ColorPalette`, `DColorCube`/`ColorCube`, `DTooltip`/
+`Tooltip`, `DTree`/`Tree` + user classes via `vgui.Register`.
 
 Methods: `SetSize(w,h)`, `GetSize()`, `SetPos(x,y)`, `GetPos()`,
 `Center([monitor])`, `SetParent(p)`, `GetParent()`, `SetText(s)`, `GetText()`,
@@ -83,11 +84,14 @@ Methods: `SetSize(w,h)`, `GetSize()`, `SetPos(x,y)`, `GetPos()`,
 `SetPaintBackground(on)`, `SetChecked(on)`/`GetChecked()`,
 `SetScroll(y)`/`GetScroll()`, `SetActiveSheet(n)`/`GetActiveSheet()`,
 `AddSheet(title, panel)`, `SizeToContents()`, `Dock(side)`, `MakePopup()`,
-`Show()`, `Remove()`, `On(event, fn)`.
+`Show()`, `Remove()`, `On(event, fn)`, `SetValue(v)`/`GetValue()` (slider),
+`GetColor()` (palette/cube), `tree:Add(label [, parent])`,
+`tree:GetSelected()`.
 
 Fields: `kind`, `x`, `y`, `w`, `h`, `text`, `title`, `bg`, `text_color`,
 `paint_bg`, `children`, `parent`, `checked`, `scroll_y`, `sheets`,
-`active_sheet`, `Paint`.
+`active_sheet`, `value` (slider 0..1), `hue` (cube), `selected`
+(palette/tree), `nodes` (tree), `Paint`, `OnSizeChanged`.
 
 Events: `On("click", fn)`, `On("resize", fn)` (callback gets `(self, w, h)`).
 
