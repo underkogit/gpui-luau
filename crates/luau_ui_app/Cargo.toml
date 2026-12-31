@@ -1,0 +1,10 @@
+[package]
+name = "luau_ui_app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+luau_ui = { path = "../luau_ui" }
+# Движок отрисовки: egui через eframe (wgpu-бэкенд по умолчанию).
+eframe = "0.38"

@@ -1,0 +1,19 @@
+# Rust build artifacts
+/target/
+
+# Cargo.lock: keep it for applications; ignore it for libraries if desired
+# /Cargo.lock
+
+# Rust analyzer
+rust-analyzer/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Environment variables and local secrets
+.env
+.env.*
+!.env.example
