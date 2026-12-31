@@ -1,7 +1,8 @@
 //! Demo `custom_class_demo`: registering a user widget class (`vgui.Register`)
 //! in GMod style and instantiating it via `vgui.Create`.
 //!
-//! Script: `ui/panel.luau` (PANEL table + Init/Paint + vgui.Register).
+//! Script: `ui/main.luau` (the UI); it loads `ui/panel.luau` (the PANEL
+//! class + vgui.Register) via `include("panel.luau")` — a multi-file project.
 //!
 //! Run:
 //!   * `cargo run -p custom_class_demo`              — demo script from file;
@@ -21,7 +22,7 @@ fn main() {
     // Debug: read from file and watch it (hot reload on save).
     #[cfg(debug_assertions)]
     let (src, watch): (String, Option<PathBuf>) = {
-        let default = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/panel.luau"));
+        let default = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/ui/main.luau"));
         let path = arg.as_deref().map(PathBuf::from).unwrap_or(default);
         let src = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("Failed to read script {path:?}: {e}"));
@@ -35,7 +36,7 @@ fn main() {
                 .unwrap_or_else(|e| panic!("Failed to read script {path}: {e}")),
             None,
         ),
-        None => (include_str!("../ui/panel.luau").to_string(), None),
+        None => (include_str!("../ui/main.luau").to_string(), None),
     };
 
     // The library itself: creates the Luau runtime, executes the script, raises
