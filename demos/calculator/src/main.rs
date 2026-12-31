@@ -17,6 +17,16 @@
 //! Release builds have no watching: embedded script / argument, as before.
 
 use std::path::PathBuf;
+// Extension imports are needed only in Release (the embedded `include`).
+#[cfg(not(debug_assertions))]
+use luau_ui::mlua;
+#[cfg(not(debug_assertions))]
+use luau_ui::mlua::Lua;
+use luau_ui::LuauExt;
+#[cfg(not(debug_assertions))]
+use std::collections::HashMap;
+#[cfg(not(debug_assertions))]
+use std::sync::Arc;
 
 fn main() {
     // Script source: command-line argument (path to .luau) or the built-in demo.
@@ -44,7 +54,38 @@ fn main() {
 
     // The library itself: creates the Luau runtime, executes the script, raises
     // the window and renders the widget tree every frame (errors are not swallowed).
-    if let Err(e) = luau_ui::run(&src, watch.as_deref(), vec![]) {
+    //
+    // Debug: `include(path)` reads the .luau files from the script directory.
+    // Release: there is no script directory on disk, so an extension replaces
+    // `include` with a version serving the demo's files from embedded sources.
+    #[cfg(debug_assertions)]
+    let exts: Vec<LuauExt> = vec![];
+    #[cfg(not(debug_assertions))]
+    let exts: Vec<LuauExt> = {
+        let files: HashMap<String, &'static str> = [(
+            "buttons.luau".to_string(),
+            include_str!("../ui/buttons.luau"),
+        )]
+        .into();
+        vec![Arc::new(move |lua: &Lua| {
+            // Clone per registration: the closure is `Fn`, not `FnOnce`.
+            let files = files.clone();
+            lua.globals().set(
+                "include",
+                lua.create_function(move |lua, path: String| -> mlua::Result<mlua::Value> {
+                    match files.get(path.as_str()) {
+                        Some(src) => lua.load(*src).eval(),
+                        None => Err(mlua::Error::RuntimeError(format!(
+                            "include: no embedded source for {path}"
+                        ))),
+                    }
+                })?,
+            )?;
+            Ok(())
+        })]
+    };
+
+    if let Err(e) = luau_ui::run(&src, watch.as_deref(), exts) {
         eprintln!("[luau_ui] Startup error: {e}");
         std::process::exit(1);
     }
