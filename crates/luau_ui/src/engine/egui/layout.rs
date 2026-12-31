@@ -209,6 +209,22 @@ pub(super) fn layout_widget(
         rect
     };
 
+    // Margin: inset of the content area (children and Dock live inside it,
+    // GMod Panel margin semantics). Paint still receives the full rect.
+    let (ml, mt, mr, mb) = (
+        widget.get::<f64>("margin_l").unwrap_or(0.0) as f32,
+        widget.get::<f64>("margin_t").unwrap_or(0.0) as f32,
+        widget.get::<f64>("margin_r").unwrap_or(0.0) as f32,
+        widget.get::<f64>("margin_b").unwrap_or(0.0) as f32,
+    );
+    let children_area = Rect::from_min_size(
+        Pos2::new(children_area.left() + ml, children_area.top() + mt),
+        Vec2::new(
+            (children_area.width() - ml - mr).max(0.0),
+            (children_area.height() - mt - mb).max(0.0),
+        ),
+    );
+
     layout_children(lua, widget, children_area, out);
 }
 

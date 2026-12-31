@@ -408,6 +408,29 @@ pub(super) fn install_methods(
         })?,
     )?;
 
+    // image:SetImage(path): resolve relative paths against _script_dir
+    // (same rule as include()), store the absolute path in `src`.
+    methods.set(
+        "SetImage",
+        lua.create_function(|lua, (widget, src): (Table, String)| {
+            let mut full = src.clone();
+            // Absolute: leading '/' or a Windows drive letter ("D:/...").
+            let absolute =
+                full.starts_with('/') || (full.len() > 1 && full.as_bytes().get(1) == Some(&b':'));
+            if !full.is_empty() && !absolute {
+                let dir = lua
+                    .globals()
+                    .get::<String>("_script_dir")
+                    .unwrap_or_default();
+                if !dir.is_empty() {
+                    full = format!("{dir}/{full}");
+                }
+            }
+            widget.set("src", full)?;
+            Ok(())
+        })?,
+    )?;
+
     // slider:SetValue(v) / GetValue() — normalized 0..1.
     methods.set(
         "SetValue",
@@ -479,6 +502,29 @@ pub(super) fn install_methods(
         "GetSelected",
         lua.create_function(|_, widget: Table| {
             Ok(widget.get::<i64>("selected").unwrap_or(0) as f64)
+        })?,
+    )?;
+
+    // Margin(l, t, r, b): inset of the content area (children and Dock live
+    // inside it). GetMargin() -> l, t, r, b.
+    methods.set(
+        "Margin",
+        lua.create_function(|_, (widget, l, t, r, b): (Table, f64, f64, f64, f64)| {
+            widget.set("margin_l", l)?;
+            widget.set("margin_t", t)?;
+            widget.set("margin_r", r)?;
+            widget.set("margin_b", b)?;
+            Ok(())
+        })?,
+    )?;
+    methods.set(
+        "GetMargin",
+        lua.create_function(|_, widget: Table| {
+            let l = widget.get::<f64>("margin_l").unwrap_or(0.0);
+            let t = widget.get::<f64>("margin_t").unwrap_or(0.0);
+            let r = widget.get::<f64>("margin_r").unwrap_or(0.0);
+            let b = widget.get::<f64>("margin_b").unwrap_or(0.0);
+            Ok((l, t, r, b))
         })?,
     )?;
 
