@@ -62,7 +62,11 @@ impl Engine for EguiEngine {
         self.draw_index = 0;
 
         // --- window size -> ScreenSize() + "resize" event -------------------
-        let screen = ctx.ui.min_rect().size();
+        // clip_rect is the full painted area (the frame background uses it);
+        // min_rect can be smaller (panel frame margins) and would leave an
+        // unpainted strip at the edges. Layout and background must agree.
+        let clip = ctx.ui.clip_rect();
+        let screen = clip.size();
         let (sw, sh) = (screen.x.max(1.0), screen.y.max(1.0));
         if let Ok(mut g) = ctx.screen_size.lock() {
             *g = (sw, sh);
@@ -119,7 +123,7 @@ impl Engine for EguiEngine {
                     layout_children(
                         ctx.lua,
                         root,
-                        Rect::from_min_size(Pos2::ZERO, screen),
+                        Rect::from_min_size(clip.min, screen),
                         &mut flat,
                     );
                 }
