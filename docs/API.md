@@ -55,6 +55,7 @@ Runtime modules (`crates/luau_ui/src/runtime`):
 | `print` | `print(...)` | Prints the arguments joined by two spaces (stdout). |
 | `ScreenSize` | `ScreenSize() -> w, h` | Client area size of the main window (egui points). |
 | `ScreenCenter` | `ScreenCenter(n) -> cx, cy` | Center of monitor #`n` in physical pixels. |
+| `include` | `include(path) -> value` | Reads a .luau file relative to the main script's directory and evaluates it in the same VM (multi-file projects). |
 | `Color` | `Color(r, g, b [, a]) -> table` | Color table `{r, g, b, a}` (0..255); `a` defaults to 255. |
 | `color_white`, `color_black` | — | Color presets. |
 | `FILL`, `TOP`, `BOTTOM`, `LEFT`, `RIGHT` | — | Sides for `Dock(...)`. |
@@ -132,6 +133,13 @@ Rules:
   (`SetSize`, `SetPos`, `Center`, `On`, ... available out of the box);
 - `Register` overwrites a class with the same name; built-in names take
   priority over registered ones in `Create`.
+
+**Multi-file projects**: keep the class registration in a separate file and
+load it from the main script with `include("panel.luau")` (resolved relative
+to the main script's directory, the `_script_dir` global). `include` is
+re-evaluated on every runtime creation — including hot reload — so both files
+stay in sync after a save (the watcher follows the main script). Working
+example: `demos/custom_class` (`ui/main.luau` + `ui/panel.luau`).
 
 ---
 
