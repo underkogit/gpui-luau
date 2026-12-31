@@ -1,0 +1,161 @@
+//! Layout дерева виджетов: абсолютные rect'ы с учётом родителя,
+//! `Dock` и `SizeToContents` (модель живёт в Luau, Rust только считает rect'ы).
+
+use eframe::egui::{Pos2, Rect, Vec2};
+use mlua::{Lua, Table};
+
+/// Высота заголовка у `DFrame` (px).
+pub(super) const TITLE_BAR_H: f32 = 24.0;
+/// Приблизительная ширина символа (proportional шрифт 14px) для SizeToContents.
+pub(super) const CHAR_W: f32 = 7.5;
+pub(super) const LABEL_PAD: f32 = 16.0;
+pub(super) const LABEL_H: f32 = 24.0;
+/// Высота строки заголовков вкладок DPropertySheet (px).
+pub(super) const TAB_H: f32 = 24.0;
+
+// ---------------------------------------------------------------------------
+// Дерево: корни, layout, обход
+// ---------------------------------------------------------------------------
+
+/// Снимок глобальной таблицы `_roots` (виджеты без родителя).
+pub(super) fn snapshot_roots(lua: &Lua) -> Vec<Table> {
+    let g = lua.globals();
+    match g.get::<Table>("_roots") {
+        Ok(t) => {
+            let n = t.len().unwrap_or(0);
+            (1..=n).filter_map(|i| t.get::<Table>(i).ok()).collect()
+        }
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Абсолютный rect виджета с учётом родителя, `Dock` и `SizeToContents`.
+///
+/// Порядок обхода = порядок children (родитель раньше детей — дети рисуются поверх).
+/// `WinFrame` в родительском окне НЕ рисуется (у него собственное OS-окно).
+pub(super) fn layout_widget(
+    lua: &Lua,
+    widget: &Table,
+    parent_rect: Rect,
+    out: &mut Vec<(Table, Rect)>,
+) {
+    if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
+        return;
+    }
+    // SizeToContents: примерный размер под текст.
+    let mut w = widget.get::<f64>("w").unwrap_or(0.0) as f32;
+    let mut h = widget.get::<f64>("h").unwrap_or(0.0) as f32;
+    if widget.get::<bool>("size_to_contents").unwrap_or(false) {
+        let text = widget.get::<String>("text").unwrap_or_default();
+        w = w.max(text.chars().count() as f32 * CHAR_W + LABEL_PAD);
+        h = h.max(LABEL_H);
+    }
+
+    // Позиция: либо absolute x/y относительно родителя, либо Dock.
+    let dock = widget.get::<Option<String>>("dock").ok().flatten();
+    let rect = match dock.as_deref() {
+        Some("FILL") => parent_rect,
+        Some("TOP") => Rect::from_min_size(
+            Pos2::new(parent_rect.left(), parent_rect.top()),
+            Vec2::new(parent_rect.width(), h),
+        ),
+        Some("BOTTOM") => Rect::from_min_size(
+            Pos2::new(parent_rect.left(), parent_rect.bottom() - h),
+            Vec2::new(parent_rect.width(), h),
+        ),
+        Some("LEFT") => Rect::from_min_size(
+            Pos2::new(parent_rect.left(), parent_rect.top()),
+            Vec2::new(w, parent_rect.height()),
+        ),
+        Some("RIGHT") => Rect::from_min_size(
+            Pos2::new(parent_rect.right() - w, parent_rect.top()),
+            Vec2::new(w, parent_rect.height()),
+        ),
+        _ => {
+            let x = widget.get::<f64>("x").unwrap_or(0.0) as f32;
+            let y = widget.get::<f64>("y").unwrap_or(0.0) as f32;
+            Rect::from_min_size(
+                Pos2::new(parent_rect.left() + x, parent_rect.top() + y),
+                Vec2::new(w, h),
+            )
+        }
+    };
+    out.push((widget.clone(), rect));
+
+    let kind = widget.get::<String>("kind").unwrap_or_default();
+
+    // Sheet (вкладки): в дерево кладём ТОЛЬКО панель активной вкладки,
+    // под строкой заголовков; остальные вкладки не lays out'ятся.
+    if kind == "Sheet" {
+        let active = widget.get::<u64>("active_sheet").unwrap_or(0);
+        let sheets = match widget.get::<Table>("sheets") {
+            Ok(t) => t,
+            Err(_) => return,
+        };
+        let n = sheets.len().unwrap_or(0);
+        if active >= 1 && active <= n as u64 {
+            if let Ok(entry) = sheets.get::<Table>(active as i64) {
+                if let Ok(panel) = entry.get::<Table>("panel") {
+                    let area = Rect::from_min_size(
+                        Pos2::new(rect.left(), rect.top() + TAB_H),
+                        Vec2::new(rect.width(), (rect.height() - TAB_H).max(0.0)),
+                    );
+                    layout_widget(lua, &panel, area, out);
+                }
+            }
+        }
+        return;
+    }
+
+    // Дети: у Frame с заголовком контент-область ниже заголовка.
+    let is_frame_with_title = kind == "Frame"
+        && widget
+            .get::<String>("title")
+            .unwrap_or_default()
+            .chars()
+            .count()
+            > 0;
+    let children_area = if is_frame_with_title {
+        Rect::from_min_size(
+            Pos2::new(rect.left(), rect.top() + TITLE_BAR_H),
+            Vec2::new(rect.width(), (rect.height() - TITLE_BAR_H).max(0.0)),
+        )
+    } else {
+        rect
+    };
+
+    layout_children(lua, widget, children_area, out);
+}
+
+/// Виджет — потомок DScrollPanel любого уровня (рисует родитель с clip'ом).
+pub(super) fn has_scrolled_parent(widget: &Table) -> bool {
+    let mut cur = widget.clone();
+    for _ in 0..32 {
+        let parent = match cur.get::<Option<Table>>("parent") {
+            Ok(Some(p)) => p,
+            _ => return false,
+        };
+        if parent.get::<String>("kind").unwrap_or_default() == "ScrollPanel" {
+            return true;
+        }
+        cur = parent;
+    }
+    false
+}
+
+/// Обход children виджета (для главного окна: контент WinFrame = его children).
+pub(super) fn layout_children(
+    lua: &Lua,
+    widget: &Table,
+    parent_rect: Rect,
+    out: &mut Vec<(Table, Rect)>,
+) {
+    if let Ok(children) = widget.get::<Table>("children") {
+        let n = children.len().unwrap_or(0);
+        for i in 1..=n {
+            if let Ok(child) = children.get::<Table>(i) {
+                layout_widget(lua, &child, parent_rect, out);
+            }
+        }
+    }
+}

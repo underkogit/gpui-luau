@@ -145,12 +145,12 @@ impl UiModel {
     }
 }
 
-pub mod runtime;
 pub mod engine;
+pub mod runtime;
 
-pub use runtime::Runtime;
-pub use engine::{DrawCmd, Engine};
 pub use engine::app::{run, LuauApp};
+pub use engine::{DrawCmd, Engine};
+pub use runtime::Runtime;
 
 #[cfg(test)]
 mod tests {
@@ -159,7 +159,9 @@ mod tests {
     #[test]
     fn parent_system_works() {
         let mut m = UiModel::new();
-        let frame = m.add(Widget::new(WidgetKind::Frame { title: "Win".into() }));
+        let frame = m.add(Widget::new(WidgetKind::Frame {
+            title: "Win".into(),
+        }));
         let btn = m.add(Widget::new(WidgetKind::Button { text: "OK".into() }));
 
         // SetParent
