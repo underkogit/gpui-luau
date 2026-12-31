@@ -63,6 +63,22 @@ pub(super) fn layout_widget(
             let mut lft = 0.0f32;
             let mut rgt = 0.0f32;
             let uid = widget.get::<u64>("_uid").unwrap_or(0);
+            // Effective sibling size: SizeToContents widgets compute their
+            // size during layout, their w/h fields stay 0 — mirror the same
+            // computation here so the reserved strip is not empty.
+            let eff = |ch: &Table| -> (f32, f32) {
+                let w = ch.get::<f64>("w").unwrap_or(0.0) as f32;
+                let h = ch.get::<f64>("h").unwrap_or(0.0) as f32;
+                if ch.get::<bool>("size_to_contents").unwrap_or(false) {
+                    let text = ch.get::<String>("text").unwrap_or_default();
+                    (
+                        w.max(text.chars().count() as f32 * CHAR_W + LABEL_PAD),
+                        h.max(LABEL_H),
+                    )
+                } else {
+                    (w, h)
+                }
+            };
             if let Ok(Some(parent)) = widget.get::<Option<Table>>("parent") {
                 if let Ok(children) = parent.get::<Table>("children") {
                     let n = children.len().unwrap_or(0);
@@ -72,10 +88,22 @@ pub(super) fn layout_widget(
                                 continue;
                             }
                             match ch.get::<Option<String>>("dock").ok().flatten().as_deref() {
-                                Some("TOP") => top += ch.get::<f64>("h").unwrap_or(0.0) as f32,
-                                Some("BOTTOM") => bot += ch.get::<f64>("h").unwrap_or(0.0) as f32,
-                                Some("LEFT") => lft += ch.get::<f64>("w").unwrap_or(0.0) as f32,
-                                Some("RIGHT") => rgt += ch.get::<f64>("w").unwrap_or(0.0) as f32,
+                                Some("TOP") => {
+                                    let (_, h) = eff(&ch);
+                                    top += h;
+                                }
+                                Some("BOTTOM") => {
+                                    let (_, h) = eff(&ch);
+                                    bot += h;
+                                }
+                                Some("LEFT") => {
+                                    let (w, _) = eff(&ch);
+                                    lft += w;
+                                }
+                                Some("RIGHT") => {
+                                    let (w, _) = eff(&ch);
+                                    rgt += w;
+                                }
                                 _ => {}
                             }
                         }
