@@ -77,7 +77,8 @@ Classes (aliases): `WinFrame`/`DFrame`/`Window` (real OS window), `Frame`
 `DLabel`/`Label`, `DCheckBox`/`CheckBox`, `DScrollPanel`/`ScrollPanel`/
 `ScrollView`, `DPropertySheet`/`PropertySheet`, `DSlider`/`Slider`,
 `DColorPalette`/`ColorPalette`, `DColorCube`/`ColorCube`, `DTooltip`/
-`Tooltip`, `DTree`/`Tree` + user classes via `vgui.Register`.
+`Tooltip`, `DTree`/`Tree`, `DImage`/`Image` (png/jpg/bmp/svg via
+`SetImage(path)`) + user classes via `vgui.Register`.
 
 Methods: `SetSize(w,h)`, `GetSize()`, `SetPos(x,y)`, `GetPos()`,
 `Center([monitor])`, `SetParent(p)`, `GetParent()`, `SetText(s)`, `GetText()`,
@@ -87,7 +88,8 @@ Methods: `SetSize(w,h)`, `GetSize()`, `SetPos(x,y)`, `GetPos()`,
 `AddSheet(title, panel)`, `SizeToContents()`, `Dock(side)`, `MakePopup()`,
 `Show()`, `Remove()`, `On(event, fn)`, `SetValue(v)`/`GetValue()` (slider),
 `GetColor()` (palette/cube), `tree:Add(label [, parent])`,
-`tree:GetSelected()`.
+`tree:GetSelected()`, `img:SetImage(path)`, `w:Margin(l,t,r,b)`,
+`w:GetMargin()`.
 
 Fields: `kind`, `x`, `y`, `w`, `h`, `text`, `title`, `bg`, `text_color`,
 `paint_bg`, `children`, `parent`, `checked`, `scroll_y`, `sheets`,

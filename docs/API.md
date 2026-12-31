@@ -175,6 +175,8 @@ example: `demos/custom_class` (`ui/main.luau` + `ui/panel.luau`).
 | `GetScroll` | `widget:GetScroll() -> y` | Current scroll offset. |
 | `SetActiveSheet` | `sheet:SetActiveSheet(n)` | Active tab (1-based). |
 | `GetActiveSheet` | `sheet:GetActiveSheet() -> n` | Active tab number. |
+| `SetImage` | `img:SetImage(path)` | Image/SVG file; relative paths resolve against the script dir. |
+| `Margin` / `GetMargin` | `w:Margin(l,t,r,b)`, `w:GetMargin() -> l,t,r,b` | Content-area inset (children/Dock); Paint stays full-size. |
 | `AddSheet` | `sheet:AddSheet(title, panel)` | Add a tab (`DPropertySheet` only). |
 | `SizeToContents` | `widget:SizeToContents()` | Resize to contents (layout flag). |
 | `Dock` | `widget:Dock(side)` | Dock to a side (`FILL`/`TOP`/`BOTTOM`/`LEFT`/`RIGHT`). |
@@ -354,6 +356,28 @@ Notes:
   returns the node index, `0` when nothing is selected).
 - Remember the usual rule: a panel/widget without `SetSize` or `Dock` is
   `0x0`. Give the container `Dock(FILL)` or an explicit size.
+
+### Image and SVG
+
+`Image` / `DImage` shows a picture from a file:
+
+```lua
+local img = vgui.Create("DImage", panel)
+img:SetImage("logo.png")   -- relative to the main script's dir (like include)
+img:SetSize(64, 64)
+```
+
+Supported formats: `.png`, `.jpg`/`.jpeg`, `.bmp` (via the `image` crate) and
+`.svg` (rasterized with `resvg`, shapes only — no text). Absolute paths (
+leading `/` or a Windows drive letter) are used as-is. Loading goes through an
+egui image loader registered once per app; decoded textures are cached per uri.
+
+### Margin
+
+`widget:Margin(left, top, right, bottom)` insets the content area: children
+and `Dock` positions are laid out inside the margin (GMod panel margin
+semantics), while `Paint(w, h)` still receives the full rect.
+`widget:GetMargin()` returns the four values.
 
 ## 13. Rust extensions (LuauExt)
 
