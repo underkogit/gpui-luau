@@ -180,6 +180,19 @@ tooltip:SetText( "Hover me for tooltip" )
 tooltip:SetPos( 230, 160 )
 tooltip:SetSize( 90, 16 )
 
+-- Image / SVG: SetImage resolves relative paths against the script dir.
+local img_png = vgui.Create( "DImage", widgets )
+img_png:SetImage( "logo.png" )
+img_png:SetPos( 320, 180 )
+img_png:SetSize( 60, 60 )
+local img_svg = vgui.Create( "DImage", widgets )
+img_svg:SetImage( "logo.svg" )
+img_svg:SetPos( 230, 190 )
+img_svg:SetSize( 60, 60 )
+
+-- Margin: content inset for children (GMod Panel margin semantics).
+widgets:Margin( 8, 8, 8, 8 )
+
 -- draw.DrawText demo: painted every frame by the panel Paint (widget-local).
 widgets.Paint = function( self, w, h )
     draw.RoundedBox( 4, 0, 0, w, h, Color( 240, 240, 240, 255 ) )
