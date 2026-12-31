@@ -29,6 +29,11 @@ pub(super) fn kind_of(class: &str) -> Option<&'static str> {
         // DScrollPanel = scrollable area (mouse wheel -> scroll_y).
         "DScrollPanel" | "ScrollPanel" | "ScrollView" => Some("ScrollPanel"),
         "DPropertySheet" | "PropertySheet" => Some("Sheet"),
+        "DSlider" | "Slider" => Some("Slider"),
+        "DColorPalette" | "ColorPalette" => Some("ColorPalette"),
+        "DColorCube" | "ColorCube" => Some("ColorCube"),
+        "DTooltip" | "Tooltip" => Some("Tooltip"),
+        "DTree" | "Tree" => Some("Tree"),
         _ => None,
     }
 }

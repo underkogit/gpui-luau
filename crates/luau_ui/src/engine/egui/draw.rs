@@ -7,7 +7,7 @@ use eframe::egui::{
 use mlua::{Function, Table};
 
 use crate::engine::{DrawCmd, EngineCtx, WindowBuf};
-use crate::runtime::convert::{read_color, to_color32};
+use crate::runtime::convert::{hsv, palette_color, read_color, to_color32};
 
 use super::events::emit_click;
 use super::layout::{layout_widget, CHAR_W, LABEL_H, LABEL_PAD, TAB_H, TITLE_BAR_H};
@@ -41,13 +41,20 @@ impl EguiEngine {
         let mut hovered = false;
         let mut clicked = false;
 
-        // Hit-test: buttons and checkboxes are interactive (egui tracks the mouse itself).
-        if kind == "Button" || kind == "CheckBox" {
-            let id = Id::unique(("luau_button", self.draw_index));
+        // Hit-test: interactive widgets (egui tracks the mouse itself).
+        if kind == "Button"
+            || kind == "CheckBox"
+            || kind == "Slider"
+            || kind == "ColorPalette"
+            || kind == "ColorCube"
+            || kind == "Tooltip"
+            || kind == "Tree"
+        {
+            let id = Id::unique(("luau_widget", self.draw_index));
             self.draw_index += 1;
-            let resp = ctx.ui.interact(*rect, id, Sense::click());
+            let resp = ctx.ui.interact(*rect, id, Sense::click_and_drag());
             hovered = resp.hovered();
-            clicked = resp.clicked();
+            clicked = resp.clicked() || (kind == "Slider" && resp.dragged());
         }
 
         // Background. The Paint callback REPLACES the widget background (GMod
@@ -58,9 +65,239 @@ impl EguiEngine {
             .get::<Option<Function>>("Paint")
             .map(|o| o.is_some())
             .unwrap_or(false);
-        if paint_bg && !has_paint && kind != "Sheet" && kind != "ScrollPanel" {
+        if paint_bg && !has_paint && kind != "Sheet" && kind != "ScrollPanel" && kind != "Tooltip" {
             let fill = if hovered { lighten(bg, 1.25) } else { bg };
             p.rect_filled(*rect, CornerRadius::same(2), to_color32(&fill));
+        }
+
+        // Derma-style widgets: Slider / ColorPalette / ColorCube / Tooltip / Tree.
+        match kind.as_str() {
+            // Slider: track + knob; click (or drag) sets the normalized value.
+            "Slider" => {
+                let value = widget.get::<f64>("value").unwrap_or(0.0).clamp(0.0, 1.0);
+                let pad = 8.0;
+                let track = Rect::from_min_size(
+                    Pos2::new(rect.left() + pad, rect.center().y - 3.0),
+                    Vec2::new(rect.width() - 2.0 * pad, 6.0),
+                );
+                p.rect_filled(track, CornerRadius::same(3), Color32::from_gray(80));
+                let knob = Rect::from_center_size(
+                    Pos2::new(
+                        track.left() + value as f32 * track.width(),
+                        track.center().y,
+                    ),
+                    Vec2::new(12.0, 16.0),
+                );
+                p.rect_filled(knob, CornerRadius::same(2), Color32::from_gray(200));
+                if clicked {
+                    if let Some(pos) = ctx.ui.ctx().input(|i| i.pointer.latest_pos()) {
+                        let v = ((pos.x - track.left()) / track.width()).clamp(0.0, 1.0);
+                        let _ = widget.set("value", v as f64);
+                    }
+                }
+            }
+            // ColorPalette: swatch grid (hue rows); click selects a swatch.
+            "ColorPalette" => {
+                let cols = 8;
+                let cw = rect.width() / cols as f32;
+                let ch = rect.height() / 3.0;
+                let sel = widget.get::<i64>("selected").unwrap_or(0);
+                for i in 0..24 {
+                    let (r, c) = (i / cols, i % cols);
+                    let (pr, pg, pb) = palette_color(i as i64);
+                    let sw = Rect::from_min_size(
+                        Pos2::new(rect.left() + c as f32 * cw, rect.top() + r as f32 * ch),
+                        Vec2::new(cw, ch),
+                    );
+                    p.rect_filled(sw, CornerRadius::ZERO, Color32::from_rgb(pr, pg, pb));
+                    if i as i64 == sel {
+                        p.rect_stroke(
+                            sw,
+                            CornerRadius::ZERO,
+                            Stroke::new(2.0, Color32::WHITE),
+                            StrokeKind::Inside,
+                        );
+                    }
+                }
+                if clicked {
+                    if let Some(pos) = ctx.ui.ctx().input(|i| i.pointer.latest_pos()) {
+                        let c = ((pos.x - rect.left()) / cw)
+                            .floor()
+                            .clamp(0.0, cols as f32 - 1.0);
+                        let r = ((pos.y - rect.top()) / ch).floor().clamp(0.0, 2.0);
+                        let idx = (r * cols as f32 + c) as i64;
+                        let _ = widget.set("selected", idx);
+                    }
+                }
+            }
+            // ColorCube: hue gradient; click selects the hue, marker shows it.
+            "ColorCube" => {
+                let hue = widget.get::<f64>("hue").unwrap_or(0.0);
+                let strips = 60;
+                let sw = rect.width() / strips as f32;
+                for i in 0..strips {
+                    let (pr, pg, pb) = hsv(i as f32 * 6.0, 1.0, 1.0);
+                    let strip = Rect::from_min_size(
+                        Pos2::new(rect.left() + i as f32 * sw, rect.top()),
+                        Vec2::new(sw + 1.0, rect.height()),
+                    );
+                    p.rect_filled(strip, CornerRadius::ZERO, Color32::from_rgb(pr, pg, pb));
+                }
+                let mx = rect.left() + (hue as f32 / 360.0) * rect.width();
+                let mark = Rect::from_center_size(
+                    Pos2::new(mx, rect.center().y),
+                    Vec2::new(6.0, rect.height().min(24.0)),
+                );
+                p.rect_stroke(
+                    mark,
+                    CornerRadius::ZERO,
+                    Stroke::new(2.0, Color32::WHITE),
+                    StrokeKind::Inside,
+                );
+                if clicked {
+                    if let Some(pos) = ctx.ui.ctx().input(|i| i.pointer.latest_pos()) {
+                        let h = ((pos.x - rect.left()) / rect.width() * 360.0).clamp(0.0, 360.0);
+                        let _ = widget.set("hue", h as f64);
+                    }
+                }
+            }
+            // Tooltip: floating text box near the cursor while hovered.
+            "Tooltip" => {
+                let text = widget.get::<String>("text").unwrap_or_default();
+                if hovered && !text.is_empty() {
+                    let pos = ctx
+                        .ui
+                        .ctx()
+                        .input(|i| i.pointer.latest_pos())
+                        .unwrap_or(rect.center());
+                    let w = text.chars().count() as f32 * CHAR_W + 16.0;
+                    let boxr = Rect::from_min_size(
+                        Pos2::new(pos.x + 12.0, pos.y + 12.0),
+                        Vec2::new(w, 24.0),
+                    );
+                    p.rect_filled(boxr, CornerRadius::same(2), Color32::from_gray(60));
+                    p.text(
+                        Pos2::new(boxr.left() + 8.0, boxr.center().y),
+                        Align2::LEFT_CENTER,
+                        text,
+                        self.font.clone(),
+                        Color32::WHITE,
+                    );
+                }
+            }
+            // Tree: hierarchy rows; click toggles expand (folders) or selects.
+            "Tree" => {
+                let nodes = match widget.get::<Table>("nodes") {
+                    Ok(t) => t,
+                    Err(_) => return,
+                };
+                let n = nodes.len().unwrap_or(0);
+                let row_h = 18.0;
+                // (depth, visible) for a node: are all ancestors expanded?
+                let meta = |i: i64| -> Option<(i64, bool)> {
+                    let node = nodes.get::<Table>(i).ok()?;
+                    let mut d = 0;
+                    let mut cur = node.get::<i64>("parent").unwrap_or(0);
+                    let mut ok = true;
+                    while cur != 0 {
+                        let pn = nodes.get::<Table>(cur).ok()?;
+                        if !pn.get::<bool>("expanded").unwrap_or(true) {
+                            ok = false;
+                            break;
+                        }
+                        d += 1;
+                        cur = pn.get::<i64>("parent").unwrap_or(0);
+                    }
+                    Some((d, ok))
+                };
+                let has_children = |i: i64| -> bool {
+                    for j in 1..=n {
+                        if let Ok(cn) = nodes.get::<Table>(j) {
+                            if cn.get::<i64>("parent").unwrap_or(0) == i {
+                                return true;
+                            }
+                        }
+                    }
+                    false
+                };
+                let sel = widget.get::<i64>("selected").unwrap_or(0);
+                let mut y = rect.top() + 4.0;
+                for i in 1..=n {
+                    let (d, ok) = match meta(i) {
+                        Some(m) => m,
+                        None => continue,
+                    };
+                    if !ok {
+                        continue;
+                    }
+                    if sel == i {
+                        p.rect_filled(
+                            Rect::from_min_size(
+                                Pos2::new(rect.left(), y),
+                                Vec2::new(rect.width(), row_h),
+                            ),
+                            CornerRadius::ZERO,
+                            Color32::from_gray(58),
+                        );
+                    }
+                    let indent = rect.left() + 4.0 + d as f32 * 12.0;
+                    let icon =
+                        Rect::from_min_size(Pos2::new(indent, y + 2.0), Vec2::new(12.0, 12.0));
+                    if has_children(i) {
+                        p.rect_filled(icon, CornerRadius::same(1), Color32::from_gray(120));
+                        p.rect_filled(
+                            Rect::from_min_size(
+                                Pos2::new(indent, icon.top() - 2.0),
+                                Vec2::new(8.0, 4.0),
+                            ),
+                            CornerRadius::same(1),
+                            Color32::from_gray(140),
+                        );
+                    } else {
+                        p.rect_filled(icon, CornerRadius::same(1), Color32::from_gray(90));
+                    }
+                    let label = match nodes.get::<Table>(i) {
+                        Ok(t) => t.get::<String>("label").unwrap_or_default(),
+                        Err(_) => String::new(),
+                    };
+                    p.text(
+                        Pos2::new(indent + 16.0, y + row_h / 2.0),
+                        Align2::LEFT_CENTER,
+                        label,
+                        self.font.clone(),
+                        Color32::WHITE,
+                    );
+                    y += row_h;
+                }
+                if clicked {
+                    if let Some(pos) = ctx.ui.ctx().input(|i| i.pointer.latest_pos()) {
+                        let row_hit = ((pos.y - rect.top() - 4.0) / row_h).floor();
+                        // Map the hit row back to the node index (visible rows).
+                        let mut seen = 0;
+                        let mut target = 0;
+                        for i in 1..=n {
+                            if meta(i).map(|(_, ok)| ok).unwrap_or(false) {
+                                seen += 1;
+                                if seen as f32 == row_hit + 1.0 {
+                                    target = i;
+                                    break;
+                                }
+                            }
+                        }
+                        if target != 0 {
+                            if let Ok(node) = nodes.get::<Table>(target) {
+                                if has_children(target) {
+                                    let exp = node.get::<bool>("expanded").unwrap_or(true);
+                                    let _ = node.set("expanded", !exp);
+                                } else {
+                                    let _ = widget.set("selected", target);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
 
         // DPropertySheet: the row of tab titles. The active panel is laid out
@@ -328,7 +565,7 @@ impl EguiEngine {
             .get::<Option<Function>>("Paint")
             .map(|o| o.is_some())
             .unwrap_or(false);
-        if paint_bg && !has_paint && kind != "Sheet" && kind != "ScrollPanel" {
+        if paint_bg && !has_paint && kind != "Sheet" && kind != "ScrollPanel" && kind != "Tooltip" {
             out.cmds.push(DrawCmd::Rect {
                 radius: 2.0,
                 x: rect.left(),

@@ -396,5 +396,79 @@ pub(super) fn install_methods(
         })?,
     )?;
 
+    // slider:SetValue(v) / GetValue() — normalized 0..1.
+    methods.set(
+        "SetValue",
+        lua.create_function(|_, (widget, v): (Table, f64)| {
+            widget.set("value", v.clamp(0.0, 1.0))?;
+            Ok(())
+        })?,
+    )?;
+    methods.set(
+        "GetValue",
+        lua.create_function(|_, widget: Table| Ok(widget.get::<f64>("value").unwrap_or(0.0)))?,
+    )?;
+
+    // GetColor() — ColorPalette (selected swatch) / ColorCube (hue gradient).
+    methods.set(
+        "GetColor",
+        lua.create_function(|lua, widget: Table| {
+            let kind = widget.get::<String>("kind").unwrap_or_default();
+            let (r, g, b) = match kind.as_str() {
+                "ColorPalette" => {
+                    let i = widget.get::<i64>("selected").unwrap_or(0);
+                    crate::runtime::convert::palette_color(i)
+                }
+                "ColorCube" => {
+                    let h = widget.get::<f64>("hue").unwrap_or(0.0) as f32;
+                    crate::runtime::convert::hsv(h, 1.0, 1.0)
+                }
+                other => {
+                    return Err(mlua::Error::RuntimeError(format!(
+                        "GetColor is available only for ColorPalette/ColorCube (got {other})"
+                    )))
+                }
+            };
+            crate::runtime::convert::make_color_table(lua, r as f64, g as f64, b as f64, 255.0)
+        })?,
+    )?;
+
+    // tree:Add(label [, parent]) -> node index (parent = 0 for roots).
+    methods.set(
+        "Add",
+        lua.create_function(
+            |lua, (widget, label, parent): (Table, String, Option<i64>)| {
+                if widget.get::<String>("kind")? != "Tree" {
+                    return Err(mlua::Error::RuntimeError(
+                        "Add is available only for DTree".to_string(),
+                    ));
+                }
+                let nodes = match widget.get::<Table>("nodes") {
+                    Ok(t) => t,
+                    Err(_) => {
+                        let t = lua.create_table()?;
+                        widget.set("nodes", t.clone())?;
+                        t
+                    }
+                };
+                let n = nodes.len().unwrap_or(0) + 1;
+                let node = lua.create_table()?;
+                node.set("label", label)?;
+                node.set("parent", parent.unwrap_or(0))?;
+                node.set("expanded", true)?;
+                nodes.set(n, node)?;
+                Ok(n as f64)
+            },
+        )?,
+    )?;
+
+    // tree:GetSelected() -> index of the selected leaf (0 when none).
+    methods.set(
+        "GetSelected",
+        lua.create_function(|_, widget: Table| {
+            Ok(widget.get::<i64>("selected").unwrap_or(0) as f64)
+        })?,
+    )?;
+
     Ok(methods)
 }
