@@ -32,7 +32,7 @@ end
 -- Paint draws the panel background and re-lays the buttons when the size
 -- changes (window resize). draw.* commands are widget-local (0,0 = top-left).
 function PANEL:Paint(w, h)
-    draw.RoundedBox(8, 0, 0, w, h, Color(24, 24, 28, 255))
+    draw.RoundedBox(0, 0, 0, w, h, Color(33, 55, 0, 255))
     if self._cw ~= w or self._ch ~= h then
         self._cw = w
         self._ch = h
