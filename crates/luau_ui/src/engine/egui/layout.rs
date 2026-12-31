@@ -193,7 +193,7 @@ pub(super) fn layout_widget(
     }
 
     // Children: for a Frame with a title the content area is below the title.
-    let is_frame_with_title = kind == "Frame"
+    let is_frame_with_title = (kind == "Frame" || kind == "WinFrame")
         && widget
             .get::<String>("title")
             .unwrap_or_default()
