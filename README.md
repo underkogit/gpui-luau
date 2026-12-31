@@ -46,6 +46,7 @@ cargo run -p luau_ui_app                # widgets demo (demos/luau_ui_app/ui/win
 cargo run -p luau_ui_app -- path/to/ui.luau   # your own .luau script
 cargo run -p custom_class_demo          # user classes demo (demos/custom_class/ui/panel.luau)
 cargo run -p rust_ext_demo              # custom Rust functions demo (demos/rust_ext/ui/ext.luau)
+cargo run -p calculator_demo            # calculator demo (demos/calculator/ui/main.luau)
 ```
 
 **Hot reload in Debug:** the demo projects read their script from a file
@@ -97,8 +98,14 @@ demos/              -- demo projects (all text projects live here)
   rust_ext/         -- custom Rust functions demo (extension API)
     ui/ext.luau     -- demo script calling rust_add / extmod.*
     src/main.rs     -- entry point; registers LuauExt closures
+  calculator/       -- calculator demo (registered button grid panel)
+    ui/main.luau    -- window + display + state machine
+    ui/buttons.luau -- CalcGridPanel class (adapts to window size)
+    src/main.rs     -- entry point (same cfg pattern as luau_ui_app)
 docs/
   API.md            -- full API and architecture description
+skills/
+  gpui-luau/        -- AI skill for working with this library (SKILL.md)
 Temp/               -- working notes / design docs (git-ignored)
 ```
 
