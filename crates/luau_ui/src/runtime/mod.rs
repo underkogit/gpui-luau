@@ -97,7 +97,11 @@ impl WindowRegistry {
 
     /// uid запущенных НЕ-главных окон (для вьюпортов).
     pub fn secondary_launched(&self) -> Vec<u64> {
-        self.specs.iter().filter(|s| s.launched && !s.is_main).map(|s| s.uid).collect()
+        self.specs
+            .iter()
+            .filter(|s| s.launched && !s.is_main)
+            .map(|s| s.uid)
+            .collect()
     }
 
     pub fn main(&self) -> Option<&WindowSpec> {
@@ -108,8 +112,8 @@ impl WindowRegistry {
 /// Список мониторов (physical px). Windows: `EnumDisplayMonitors`.
 #[cfg(windows)]
 pub fn collect_monitors() -> Vec<MonitorRect> {
-    use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
     use windows_sys::Win32::Foundation::{BOOL, LPARAM, RECT, TRUE};
+    use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
 
     unsafe extern "system" fn cb(
         _monitor: HMONITOR,
@@ -142,7 +146,12 @@ pub fn collect_monitors() -> Vec<MonitorRect> {
 
 #[cfg(not(windows))]
 pub fn collect_monitors() -> Vec<MonitorRect> {
-    vec![MonitorRect { x: 0.0, y: 0.0, w: 1280.0, h: 720.0 }]
+    vec![MonitorRect {
+        x: 0.0,
+        y: 0.0,
+        w: 1280.0,
+        h: 720.0,
+    }]
 }
 
 /// Найти виджет по `_uid` в дереве (обход `_roots` + children рекурсивно).
@@ -256,7 +265,9 @@ impl Runtime {
             std::mem::take(&mut *g)
         };
         for (uid, ev) in events {
-            let Some(widget) = find_widget(&self.lua, uid) else { continue };
+            let Some(widget) = find_widget(&self.lua, uid) else {
+                continue;
+            };
             if ev == "click" {
                 if let Ok(Some(f)) = widget.get::<Option<Function>>("DoClick") {
                     if let Err(e) = f.call::<()>(widget.clone()) {
@@ -343,15 +354,18 @@ mod tests {
         // У очереди команд есть запись от draw.RoundedBox.
         let q = rt.queue.lock().unwrap();
         assert_eq!(q.len(), 1);
-        assert!(matches!(q[0], crate::engine::DrawCmd::Rect { w, h, .. } if w == 10.0 && h == 10.0));
+        assert!(
+            matches!(q[0], crate::engine::DrawCmd::Rect { w, h, .. } if w == 10.0 && h == 10.0)
+        );
     }
 
     #[test]
     fn cycle_guard_and_remove() {
         let rt = Runtime::new().unwrap();
         // Цикл: виджет себе в родители — ошибка (pcall перехватывает).
-        let v = rt.eval(
-            r#"
+        let v = rt
+            .eval(
+                r#"
             local a = vgui.Create("DPanel")
             local ok = pcall(function() a:SetParent(a) end)
             assert(not ok, "цикл должен быть запрещён")
@@ -361,8 +375,8 @@ mod tests {
             child:Remove()
             return frame
         "#,
-        )
-        .unwrap();
+            )
+            .unwrap();
 
         // children у frame опустели после Remove.
         let frame = match v {
@@ -376,16 +390,17 @@ mod tests {
     #[test]
     fn events_pubsub() {
         let rt = Runtime::new().unwrap();
-        let v = rt.eval(
-            r#"
+        let v = rt
+            .eval(
+                r#"
             local btn = vgui.Create("DButton")
             btn:On("click", function() end)
             btn:On("click", function() end)
             btn:On("resize", function() end)
             return btn
         "#,
-        )
-        .unwrap();
+            )
+            .unwrap();
         let btn = match v {
             Value::Table(t) => t,
             other => panic!("ожидалась таблица: {other:?}"),
@@ -458,8 +473,9 @@ mod tests {
     #[test]
     fn getwindows_returns_launched() {
         let rt = Runtime::new().unwrap();
-        let v = rt.eval(
-            r#"
+        let v = rt
+            .eval(
+                r#"
             local a = vgui.Create("WinFrame")
             a:Show()
             local b = vgui.Create("WinFrame")
@@ -468,8 +484,8 @@ mod tests {
             local wins = vgui.GetWindows()
             return #wins
         "#,
-        )
-        .unwrap();
+            )
+            .unwrap();
         match v {
             Value::Integer(n) => assert_eq!(n, 2),
             other => panic!("ожидался Integer: {other:?}"),
@@ -504,4 +520,5 @@ mod tests {
         .unwrap();
         let g = rt.registry.lock().unwrap();
         assert!(g.specs.is_empty(), "Remove на WinFrame убирает спеку");
-    }}
+    }
+}

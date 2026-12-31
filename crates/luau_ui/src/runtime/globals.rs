@@ -61,10 +61,7 @@ pub fn register(
         "color_white",
         make_color_table(lua, 255.0, 255.0, 255.0, 255.0)?,
     )?;
-    g.set(
-        "color_black",
-        make_color_table(lua, 0.0, 0.0, 0.0, 255.0)?,
-    )?;
+    g.set("color_black", make_color_table(lua, 0.0, 0.0, 0.0, 255.0)?)?;
 
     // --- Dock-константы --------------------------------------------------------
     for (name, value) in [
@@ -86,14 +83,16 @@ pub fn register(
             lua.create_function(
                 move |_, (radius, x, y, w, h, color): (f64, f64, f64, f64, f64, Table)| {
                     let c = read_color(&color)?;
-                    q.lock().unwrap_or_else(|e| e.into_inner()).push(DrawCmd::Rect {
-                        radius: radius as f32,
-                        x: x as f32,
-                        y: y as f32,
-                        w: w as f32,
-                        h: h as f32,
-                        color: c,
-                    });
+                    q.lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(DrawCmd::Rect {
+                            radius: radius as f32,
+                            x: x as f32,
+                            y: y as f32,
+                            w: w as f32,
+                            h: h as f32,
+                            color: c,
+                        });
                     Ok(())
                 },
             )?,
@@ -104,14 +103,16 @@ pub fn register(
             lua.create_function(
                 move |_, (x1, y1, x2, y2, color): (f64, f64, f64, f64, Table)| {
                     let c = read_color(&color)?;
-                    q.lock().unwrap_or_else(|e| e.into_inner()).push(DrawCmd::Line {
-                        x1: x1 as f32,
-                        y1: y1 as f32,
-                        x2: x2 as f32,
-                        y2: y2 as f32,
-                        color: c,
-                        width: 1.0,
-                    });
+                    q.lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push(DrawCmd::Line {
+                            x1: x1 as f32,
+                            y1: y1 as f32,
+                            x2: x2 as f32,
+                            y2: y2 as f32,
+                            color: c,
+                            width: 1.0,
+                        });
                     Ok(())
                 },
             )?,
@@ -145,19 +146,17 @@ pub fn register(
     let vgui = lua.create_table()?;
     vgui.set(
         "Create",
-        lua.create_function(
-            move |lua, (classname, parent): (String, Option<Table>)| {
-                create_widget(
-                    lua,
-                    &classname,
-                    parent.as_ref(),
-                    uid.clone(),
-                    ss_c.clone(),
-                    reg_c.clone(),
-                    mon_c.clone(),
-                )
-            },
-        )?,
+        lua.create_function(move |lua, (classname, parent): (String, Option<Table>)| {
+            create_widget(
+                lua,
+                &classname,
+                parent.as_ref(),
+                uid.clone(),
+                ss_c.clone(),
+                reg_c.clone(),
+                mon_c.clone(),
+            )
+        })?,
     )?;
 
     // --- vgui.GetWindows() -> массив запущенных WinFrame --------------------------
@@ -167,7 +166,11 @@ pub fn register(
         lua.create_function(move |lua, ()| {
             let launched: Vec<u64> = {
                 let g = reg.lock().unwrap_or_else(|e| e.into_inner());
-                g.specs.iter().filter(|s| s.launched).map(|s| s.uid).collect()
+                g.specs
+                    .iter()
+                    .filter(|s| s.launched)
+                    .map(|s| s.uid)
+                    .collect()
             };
             let out = lua.create_table()?;
             let roots = lua.globals().get::<Table>("_roots")?;
@@ -181,7 +184,12 @@ pub fn register(
 }
 
 /// Рекурсивный сбор запущенных WinFrame в таблицу `out` (1-based).
-fn collect_windows(list: &Table, launched: &[u64], out: &Table, idx: &mut usize) -> mlua::Result<()> {
+fn collect_windows(
+    list: &Table,
+    launched: &[u64],
+    out: &Table,
+    idx: &mut usize,
+) -> mlua::Result<()> {
     let n = list.len().unwrap_or(0);
     for i in 1..=n {
         if let Ok(w) = list.get::<Table>(i) {
@@ -218,6 +226,10 @@ fn create_widget(
         "Frame" => "Frame",
         "DButton" | "Button" => "Button",
         "DLabel" | "Label" => "Label",
+        // DCheckBox = переключатель (галочка + текст).
+        "DCheckBox" | "CheckBox" => "CheckBox",
+        // DScrollPanel = прокручиваемая область (колесо мыши -> scroll_y).
+        "DScrollPanel" | "ScrollPanel" | "ScrollView" => "ScrollPanel",
         "DPropertySheet" | "PropertySheet" => "Sheet",
         other => {
             return Err(mlua::Error::RuntimeError(format!(
@@ -236,10 +248,7 @@ fn create_widget(
     w.set("text", "")?;
     w.set("title", "")?;
     w.set("paint_bg", true)?;
-    w.set(
-        "bg",
-        make_color_table(lua, 43.0, 43.0, 43.0, 255.0)?,
-    )?;
+    w.set("bg", make_color_table(lua, 43.0, 43.0, 43.0, 255.0)?)?;
     w.set(
         "text_color",
         make_color_table(lua, 255.0, 255.0, 255.0, 255.0)?,
@@ -248,6 +257,13 @@ fn create_widget(
     w.set("_listeners", lua.create_table()?)?;
     w.set("sheets", lua.create_table()?)?;
     w.set("active_sheet", 0u64)?;
+    // Специфичные поля виджетов.
+    if kind == "CheckBox" {
+        w.set("checked", false)?;
+    }
+    if kind == "ScrollPanel" {
+        w.set("scroll_y", 0.0f64)?;
+    }
 
     // WinFrame регистрируется в реестре окон; первый созданный = главное окно.
     let widget_uid = w.get::<u64>("_uid")?;
@@ -268,7 +284,11 @@ fn create_widget(
             widget.set("h", nh)?;
             if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
                 let uid = widget.get::<u64>("_uid")?;
-                if let Some(s) = r_size.lock().unwrap_or_else(|e| e.into_inner()).get_mut(uid) {
+                if let Some(s) = r_size
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_mut(uid)
+                {
                     s.w = nw as f32;
                     s.h = nh as f32;
                     if s.launched && !s.is_main {
@@ -306,7 +326,11 @@ fn create_widget(
             widget.set("y", ny)?;
             if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
                 let uid = widget.get::<u64>("_uid")?;
-                if let Some(s) = r_setpos.lock().unwrap_or_else(|e| e.into_inner()).get_mut(uid) {
+                if let Some(s) = r_setpos
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_mut(uid)
+                {
                     if s.launched && !s.is_main {
                         s.pending_pos = Some((nx as f32, ny as f32));
                     }
@@ -347,9 +371,9 @@ fn create_widget(
             if kind == "WinFrame" {
                 let uid = widget.get::<u64>("_uid")?;
                 let mon = monitor.unwrap_or(0.0) as usize;
-                let m = m_center
-                    .get(mon)
-                    .ok_or_else(|| mlua::Error::RuntimeError(format!("Нет монитора с номером {mon}")))?;
+                let m = m_center.get(mon).ok_or_else(|| {
+                    mlua::Error::RuntimeError(format!("Нет монитора с номером {mon}"))
+                })?;
                 let (mw, mh) = (widget.get::<f64>("w")?, widget.get::<f64>("h")?);
                 let (cx, cy) = m.center();
                 let pos = ((cx - mw as f32 / 2.0), (cy - mh as f32 / 2.0));
@@ -430,7 +454,11 @@ fn create_widget(
             widget.set("title", t.clone())?;
             if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
                 let uid = widget.get::<u64>("_uid")?;
-                if let Some(s) = r_title.lock().unwrap_or_else(|e| e.into_inner()).get_mut(uid) {
+                if let Some(s) = r_title
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_mut(uid)
+                {
                     s.title = t.clone();
                     if s.launched && !s.is_main {
                         s.pending_title = Some(t);
@@ -458,6 +486,42 @@ fn create_widget(
         "SetPaintBackground",
         lua.create_function(|_, (widget, on): (Table, bool)| {
             widget.set("paint_bg", on)?;
+            Ok(())
+        })?,
+    )?;
+    // CheckBox: состояние галочки.
+    methods.set(
+        "SetChecked",
+        lua.create_function(|_, (widget, on): (Table, bool)| {
+            widget.set("checked", on)?;
+            Ok(())
+        })?,
+    )?;
+    methods.set(
+        "GetChecked",
+        lua.create_function(|_, widget: Table| widget.get::<bool>("checked"))?,
+    )?;
+    // ScrollPanel: прокрутка (egui-точки).
+    methods.set(
+        "SetScroll",
+        lua.create_function(|_, (widget, y): (Table, f64)| {
+            widget.set("scroll_y", y)?;
+            Ok(())
+        })?,
+    )?;
+    methods.set(
+        "GetScroll",
+        lua.create_function(|_, widget: Table| widget.get::<f64>("scroll_y"))?,
+    )?;
+    // Sheet: активная вкладка (1-based; 0 = нет).
+    methods.set(
+        "GetActiveSheet",
+        lua.create_function(|_, widget: Table| widget.get::<u64>("active_sheet"))?,
+    )?;
+    methods.set(
+        "SetActiveSheet",
+        lua.create_function(|_, (widget, n): (Table, u64)| {
+            widget.set("active_sheet", n)?;
             Ok(())
         })?,
     )?;
@@ -490,7 +554,11 @@ fn create_widget(
             widget.set("popup", true)?;
             if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
                 let uid = widget.get::<u64>("_uid")?;
-                if let Some(s) = r_popup.lock().unwrap_or_else(|e| e.into_inner()).get_mut(uid) {
+                if let Some(s) = r_popup
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_mut(uid)
+                {
                     s.launched = true;
                     s.topmost = true;
                     if s.launched && !s.is_main {
@@ -509,7 +577,11 @@ fn create_widget(
         lua.create_function(move |_, widget: Table| {
             if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
                 let uid = widget.get::<u64>("_uid")?;
-                if let Some(s) = r_show.lock().unwrap_or_else(|e| e.into_inner()).get_mut(uid) {
+                if let Some(s) = r_show
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get_mut(uid)
+                {
                     s.launched = true;
                 }
             }
@@ -545,7 +617,10 @@ fn create_widget(
             detach(lua, &widget)?;
             if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
                 let uid = widget.get::<u64>("_uid")?;
-                r_remove.lock().unwrap_or_else(|e| e.into_inner()).remove(uid);
+                r_remove
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(uid);
             }
             Ok(())
         })?,
