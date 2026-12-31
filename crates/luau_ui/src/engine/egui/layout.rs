@@ -1,23 +1,23 @@
-//! Layout дерева виджетов: абсолютные rect'ы с учётом родителя,
-//! `Dock` и `SizeToContents` (модель живёт в Luau, Rust только считает rect'ы).
+//! Widget tree layout: absolute rects honoring the parent,
+//! `Dock` and `SizeToContents` (the model lives in Luau, Rust only computes rects).
 
 use eframe::egui::{Pos2, Rect, Vec2};
 use mlua::{Lua, Table};
 
-/// Высота заголовка у `DFrame` (px).
+/// Title bar height of a `DFrame` (px).
 pub(super) const TITLE_BAR_H: f32 = 24.0;
-/// Приблизительная ширина символа (proportional шрифт 14px) для SizeToContents.
+/// Approximate character width (proportional 14px font) for SizeToContents.
 pub(super) const CHAR_W: f32 = 7.5;
 pub(super) const LABEL_PAD: f32 = 16.0;
 pub(super) const LABEL_H: f32 = 24.0;
-/// Высота строки заголовков вкладок DPropertySheet (px).
+/// DPropertySheet tab title row height (px).
 pub(super) const TAB_H: f32 = 24.0;
 
 // ---------------------------------------------------------------------------
-// Дерево: корни, layout, обход
+// Tree: roots, layout, walk
 // ---------------------------------------------------------------------------
 
-/// Снимок глобальной таблицы `_roots` (виджеты без родителя).
+/// Snapshot of the global `_roots` table (widgets without a parent).
 pub(super) fn snapshot_roots(lua: &Lua) -> Vec<Table> {
     let g = lua.globals();
     match g.get::<Table>("_roots") {
@@ -29,10 +29,10 @@ pub(super) fn snapshot_roots(lua: &Lua) -> Vec<Table> {
     }
 }
 
-/// Абсолютный rect виджета с учётом родителя, `Dock` и `SizeToContents`.
+/// Absolute rect of a widget honoring parent, `Dock` and `SizeToContents`.
 ///
-/// Порядок обхода = порядок children (родитель раньше детей — дети рисуются поверх).
-/// `WinFrame` в родительском окне НЕ рисуется (у него собственное OS-окно).
+/// Walk order = children order (parent before children — children paint on top).
+/// A `WinFrame` inside a parent window is NOT painted (it has its own OS window).
 pub(super) fn layout_widget(
     lua: &Lua,
     widget: &Table,
@@ -42,7 +42,7 @@ pub(super) fn layout_widget(
     if widget.get::<String>("kind").unwrap_or_default() == "WinFrame" {
         return;
     }
-    // SizeToContents: примерный размер под текст.
+    // SizeToContents: approximate size for text.
     let mut w = widget.get::<f64>("w").unwrap_or(0.0) as f32;
     let mut h = widget.get::<f64>("h").unwrap_or(0.0) as f32;
     if widget.get::<bool>("size_to_contents").unwrap_or(false) {
@@ -51,7 +51,7 @@ pub(super) fn layout_widget(
         h = h.max(LABEL_H);
     }
 
-    // Позиция: либо absolute x/y относительно родителя, либо Dock.
+    // Position: either absolute x/y relative to the parent, or Dock.
     let dock = widget.get::<Option<String>>("dock").ok().flatten();
     let rect = match dock.as_deref() {
         Some("FILL") => parent_rect,
@@ -84,8 +84,8 @@ pub(super) fn layout_widget(
 
     let kind = widget.get::<String>("kind").unwrap_or_default();
 
-    // Sheet (вкладки): в дерево кладём ТОЛЬКО панель активной вкладки,
-    // под строкой заголовков; остальные вкладки не lays out'ятся.
+    // Sheet (tabs): only the active tab's panel goes into the tree,
+    // below the title row; the other tabs are not laid out.
     if kind == "Sheet" {
         let active = widget.get::<u64>("active_sheet").unwrap_or(0);
         let sheets = match widget.get::<Table>("sheets") {
@@ -107,7 +107,7 @@ pub(super) fn layout_widget(
         return;
     }
 
-    // Дети: у Frame с заголовком контент-область ниже заголовка.
+    // Children: for a Frame with a title the content area is below the title.
     let is_frame_with_title = kind == "Frame"
         && widget
             .get::<String>("title")
@@ -127,7 +127,7 @@ pub(super) fn layout_widget(
     layout_children(lua, widget, children_area, out);
 }
 
-/// Виджет — потомок DScrollPanel любого уровня (рисует родитель с clip'ом).
+/// A widget is a descendant of a DScrollPanel at any level (the parent paints it with clip).
 pub(super) fn has_scrolled_parent(widget: &Table) -> bool {
     let mut cur = widget.clone();
     for _ in 0..32 {
@@ -143,7 +143,7 @@ pub(super) fn has_scrolled_parent(widget: &Table) -> bool {
     false
 }
 
-/// Обход children виджета (для главного окна: контент WinFrame = его children).
+/// Walk a widget's children (for the main window: WinFrame content = its children).
 pub(super) fn layout_children(
     lua: &Lua,
     widget: &Table,

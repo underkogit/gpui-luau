@@ -1,5 +1,5 @@
-//! Отрисовка виджетов: фон → Paint-колбэки из Lua → текст; плюс pre-compute
-//! кадра для secondary-окон (`WindowBuf` для closure egui-вьюпортов).
+//! Widget painting: background → Paint callbacks from Lua → text; plus the
+//! frame pre-compute for secondary windows (`WindowBuf` for egui viewport closures).
 
 use eframe::egui::{
     Align2, Color32, CornerRadius, FontId, Id, Painter, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
@@ -13,7 +13,7 @@ use super::events::emit_click;
 use super::layout::{layout_widget, CHAR_W, LABEL_H, LABEL_PAD, TAB_H, TITLE_BAR_H};
 use super::EguiEngine;
 
-/// Сторона квадратика галочки DCheckBox (px).
+/// Side of the DCheckBox checkbox square (px).
 const CB_BOX: f32 = 16.0;
 
 impl EguiEngine {
@@ -32,7 +32,7 @@ impl EguiEngine {
             .get::<Table>("bg")
             .and_then(|t| read_color(&t))
             .unwrap_or_else(|_| crate::Color::new(43, 43, 43, 255));
-        // Painter с опциональным clip'ом: DScrollPanel рисует детей внутри панели.
+        // Painter with optional clip: DScrollPanel paints children inside the panel.
         let p = match clip {
             Some(c) => ctx.ui.painter_at(c),
             None => ctx.ui.painter().clone(),
@@ -41,7 +41,7 @@ impl EguiEngine {
         let mut hovered = false;
         let mut clicked = false;
 
-        // Hit-test: кнопки и чекбоксы интерактивны (egui сам следит за мышью).
+        // Hit-test: buttons and checkboxes are interactive (egui tracks the mouse itself).
         if kind == "Button" || kind == "CheckBox" {
             let id = Id::unique(("luau_button", self.draw_index));
             self.draw_index += 1;
@@ -50,9 +50,10 @@ impl EguiEngine {
             clicked = resp.clicked();
         }
 
-        // Фон. Paint-колбэк ЗАМЕЩАЕТ фон виджета (семантика GMod): если Paint
-        // задан, дефолтный фон не рисуем — иначе его скругление (radius 2)
-        // просвечивало бы серыми выемками в углах Paint-фона (radius 4).
+        // Background. The Paint callback REPLACES the widget background (GMod
+        // semantics): if Paint is set, do not paint the default background —
+        // otherwise its rounding (radius 2) would show through as gray notches
+        // in the corners of the Paint background (radius 4).
         let has_paint = widget
             .get::<Option<Function>>("Paint")
             .map(|o| o.is_some())
@@ -62,8 +63,8 @@ impl EguiEngine {
             p.rect_filled(*rect, CornerRadius::same(2), to_color32(&fill));
         }
 
-        // DPropertySheet: строка заголовков вкладок. Активная панель
-        // lays out'ится отдельно (layout_widget) и рисуется как виджет.
+        // DPropertySheet: the row of tab titles. The active panel is laid out
+        // separately (layout_widget) and painted as a widget.
         if kind == "Sheet" {
             let sheets = match widget.get::<Table>("sheets") {
                 Ok(t) => t,
@@ -104,8 +105,8 @@ impl EguiEngine {
             return;
         }
 
-        // DScrollPanel: дети рисуются внутри панели с clip'ом и смещением
-        // прокрутки; колесо мыши над панелью меняет scroll_y (хранится в виджете).
+        // DScrollPanel: children are painted inside the panel with clip and a
+        // scroll offset; the mouse wheel over the panel changes scroll_y (stored in the widget).
         if kind == "ScrollPanel" {
             if paint_bg {
                 p.rect_filled(*rect, CornerRadius::same(2), to_color32(&bg));
@@ -115,7 +116,7 @@ impl EguiEngine {
             let hovered = ctx.ui.interact(*rect, id, Sense::click()).hovered();
             let mut sy = widget.get::<f64>("scroll_y").unwrap_or(0.0) as f32;
             if hovered {
-                // Колесо над панелью: smooth_scroll_delta.y > 0 — прокрутка вниз.
+                // Wheel over the panel: smooth_scroll_delta.y > 0 — scroll down.
                 let d = ctx.ui.input(|i| i.smooth_scroll_delta.y);
                 sy += d;
             }
@@ -142,7 +143,7 @@ impl EguiEngine {
             return;
         }
 
-        // Заголовок DFrame.
+        // DFrame title.
         if kind == "Frame" {
             if let Ok(title) = widget.get::<String>("title") {
                 if !title.is_empty() {
@@ -162,7 +163,7 @@ impl EguiEngine {
             }
         }
 
-        // DCheckBox: квадратик галочки + текст справа от него.
+        // DCheckBox: checkbox square + text to its right.
         if kind == "CheckBox" {
             let checked = widget.get::<bool>("checked").unwrap_or(false);
             let bh = rect.height().min(CB_BOX);
@@ -178,7 +179,7 @@ impl EguiEngine {
             );
             if checked {
                 p.rect_filled(boxr, CornerRadius::same(2), Color32::WHITE);
-                // Галочка: две линии.
+                // Checkmark: two lines.
                 p.line(
                     vec![
                         Pos2::new(boxr.left() + 3.0, boxr.center().y + 2.0),
@@ -196,22 +197,23 @@ impl EguiEngine {
             }
         }
 
-        // Paint-колбэк из Lua (семантика GMod: Paint рисует фон/рамку виджета,
-        // собственный контент — текст — ложится СВЕРХУ). Порядок как в шапке
-        // модуля: фон → Paint → текст.
+        // Paint callback from Lua (GMod semantics: Paint draws the widget's
+        // background/frame, its own content — text — is painted ON TOP). Order
+        // as in the module header: background → Paint → text.
         //
-        // ВАЖНО про координаты: `draw.*` из Lua локальны виджету (0,0 = левый
-        // верх rect). `painter_at` только ОБРЕЗАЕТ, координаты не сдвигает, поэтому
-        // offset = rect.left_top() (раньше был Pos2::ZERO — команды уезжали в
-        // левый верх экрана и обрезались чужим clip'ом).
+        // IMPORTANT about coordinates: `draw.*` from Lua are widget-local
+        // (0,0 = the rect's top-left). `painter_at` only CLIPS, it does not
+        // shift coordinates, so offset = rect.left_top() (it used to be
+        // Pos2::ZERO — commands flew to the screen's top-left and were clipped
+        // by someone else's clip).
         if let Ok(Some(paint)) = widget.get::<Option<Function>>("Paint") {
-            // Лок — только на take; гвард дропается ДО вызова Lua, поэтому
-            // draw.* внутри Paint берёт мьютекс свободно (без дедлока).
+            // The lock is only for take; the guard drops BEFORE the Lua call,
+            // so draw.* inside Paint takes the mutex freely (no deadlock).
             let mut pending =
                 std::mem::take(&mut *ctx.queue.lock().unwrap_or_else(|e| e.into_inner()));
             let res = paint.call::<()>((widget.clone(), rect.width() as f64, rect.height() as f64));
             if let Err(e) = res {
-                eprintln!("[luau_ui] Paint() ошибка: {e}");
+                eprintln!("[luau_ui] Paint() error: {e}");
             }
             pending.extend(std::mem::take(
                 &mut *ctx.queue.lock().unwrap_or_else(|e| e.into_inner()),
@@ -222,7 +224,7 @@ impl EguiEngine {
             }
         }
 
-        // Текст виджета (рисуетсЯ поверх Paint-фона).
+        // Widget text (painted on top of the Paint background).
         let text = widget.get::<String>("text").unwrap_or_default();
         if !text.is_empty() && (kind == "Button" || kind == "Label" || kind == "CheckBox") {
             let tc = widget
@@ -244,7 +246,7 @@ impl EguiEngine {
             p.text(pos, align, text, self.font.clone(), to_color32(&tc));
         }
 
-        // Клик: чекбокс переключает состояние; DoClick + слушатели "click".
+        // Click: the checkbox toggles its state; DoClick + "click" listeners.
         if clicked {
             if kind == "CheckBox" {
                 let c = widget.get::<bool>("checked").unwrap_or(false);
@@ -252,18 +254,18 @@ impl EguiEngine {
             }
             if let Ok(Some(f)) = widget.get::<Option<Function>>("DoClick") {
                 if let Err(e) = f.call::<()>(widget.clone()) {
-                    eprintln!("[luau_ui] DoClick() ошибка: {e}");
+                    eprintln!("[luau_ui] DoClick() error: {e}");
                 }
             }
             emit_click(ctx.lua, widget);
         }
     }
 
-    /// Pre-compute кадра окна для closure вьюпорта (задача 07):
-    /// команды отрисовки + hit-зоны интерактивных виджетов.
+    /// Pre-compute of a window frame for the viewport closure (task 07):
+    /// draw commands + hit zones of interactive widgets.
     ///
-    /// Lua-колбэки (`Paint`) вызываются ЗДЕСЬ (Haupt-поток); лок очереди —
-    /// только на take/push (правило дедлока, см. engine/mod.rs).
+    /// Lua callbacks (`Paint`) are called HERE (main thread); the queue lock —
+    /// only for take/push (deadlock rule, see engine/mod.rs).
     pub(super) fn compute_window(
         &mut self,
         ctx: &mut EngineCtx,
@@ -318,9 +320,10 @@ impl EguiEngine {
             return;
         }
 
-        // Фон. Paint-колбэк замещает фон виджета (как в draw_widget):
-        // иначе дефолтный фон (radius 2) светится серыми выемками в углах
-        // скруглённого Paint-фона (radius 4).
+        // Background. The Paint callback replaces the widget background (as in
+        // draw_widget): otherwise the default background (radius 2) shows
+        // through as gray notches in the corners of the rounded Paint background
+        // (radius 4).
         let has_paint = widget
             .get::<Option<Function>>("Paint")
             .map(|o| o.is_some())
@@ -336,7 +339,7 @@ impl EguiEngine {
             });
         }
 
-        // Заголовок Frame-виджета.
+        // Frame widget title.
         if kind == "Frame" {
             if let Ok(title) = widget.get::<String>("title") {
                 if !title.is_empty() {
@@ -363,14 +366,15 @@ impl EguiEngine {
             }
         }
 
-        // Paint-колбэк: команды draw.* локально внутри rect. ДО текста —
-        // текст виджета должен лежать поверх Paint-фона (см. draw_widget).
+        // Paint callback: draw.* commands are local inside the rect. Before
+        // text — the widget text must lie on top of the Paint background
+        // (see draw_widget).
         if let Ok(Some(paint)) = widget.get::<Option<Function>>("Paint") {
             let mut pending =
                 std::mem::take(&mut *ctx.queue.lock().unwrap_or_else(|e| e.into_inner()));
             let res = paint.call::<()>((widget.clone(), rect.width() as f64, rect.height() as f64));
             if let Err(e) = res {
-                eprintln!("[luau_ui] Paint() ошибка: {e}");
+                eprintln!("[luau_ui] Paint() error: {e}");
             }
             pending.extend(std::mem::take(
                 &mut *ctx.queue.lock().unwrap_or_else(|e| e.into_inner()),
@@ -380,7 +384,7 @@ impl EguiEngine {
             }
         }
 
-        // Текст Button/Label (поверх Paint-фона).
+        // Button/Label text (on top of the Paint background).
         let text = widget.get::<String>("text").unwrap_or_default();
         if !text.is_empty() && (kind == "Button" || kind == "Label") {
             let tc = widget
@@ -402,13 +406,13 @@ impl EguiEngine {
             });
         }
 
-        // Hit-зона кнопки (клики в вьюпорте складываются в events).
+        // Button hit zone (clicks in the viewport are folded into events).
         if kind == "Button" {
             let uid = widget.get::<u64>("_uid").unwrap_or(0);
             out.hits.push((rect, uid));
         }
 
-        // Дети: у Frame с заголовком контент-область ниже заголовка.
+        // Children: for a Frame with a title the content area is below the title.
         let is_frame_with_title = kind == "Frame"
             && widget
                 .get::<String>("title")
@@ -436,7 +440,7 @@ impl EguiEngine {
 }
 
 // ---------------------------------------------------------------------------
-// Команды draw.*
+// draw.* commands
 // ---------------------------------------------------------------------------
 
 pub(super) fn draw_cmd(painter: &Painter, offset: Pos2, cmd: &DrawCmd, font: &FontId) {
@@ -453,7 +457,7 @@ pub(super) fn draw_cmd(painter: &Painter, offset: Pos2, cmd: &DrawCmd, font: &Fo
             if *radius <= 0.0 {
                 painter.rect_filled(r, CornerRadius::ZERO, to_color32(color));
             } else {
-                // rect_filled с CornerRadius > 0 рисует скруглённый прямоугольник.
+                // rect_filled with CornerRadius > 0 paints a rounded rectangle.
                 painter.rect_filled(r, CornerRadius::same(*radius as u8), to_color32(color));
             }
         }
@@ -496,7 +500,7 @@ pub(super) fn draw_cmd(painter: &Painter, offset: Pos2, cmd: &DrawCmd, font: &Fo
     }
 }
 
-/// Сдвинуть команду отрисовки на (dx, dy) — для локальных координат Paint().
+/// Shift a draw command by (dx, dy) — for Paint() local coordinates.
 fn offset_cmd(cmd: &DrawCmd, dx: f32, dy: f32) -> DrawCmd {
     match cmd {
         DrawCmd::Rect {

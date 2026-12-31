@@ -1,8 +1,8 @@
-//! Абстракция рендер-бэкенда (см. `Temp/06_file_structure.md` → `engine/`).
+//! Render backend abstraction (see `Temp/06_file_structure.md` → `engine/`).
 //!
-//! Trait [`Engine`] позволяет менять движок (egui ↔ gpui) без переписывания
-//! библиотеки: `Runtime` хранит модель (Lua-дерево виджетов) и очередь команд
-//! отрисовки, а бэкенд каждый кадр обходит дерево и рисует.
+//! The [`Engine`] trait lets the backend be swapped (egui ↔ gpui) without
+//! rewriting the library: `Runtime` stores the model (Lua widget tree) and the
+//! draw-command queue, while the backend walks the tree and paints every frame.
 
 pub mod app;
 pub mod egui;
@@ -14,13 +14,13 @@ use mlua::Lua;
 
 use crate::runtime::WindowRegistry;
 
-/// Команда отрисовки из Lua (`draw.RoundedBox` / `draw.Line` и т.п.).
+/// Draw command from Lua (`draw.RoundedBox` / `draw.Line` etc.).
 ///
-/// Координаты — **локальные** относительно виджета, чей `Paint` вызывается:
-/// бэкенд рисует их через `painter_at(rect_виджета)`.
+/// Coordinates are **local** relative to the widget whose `Paint` is called:
+/// the backend paints them through `painter_at(widget_rect)`.
 #[derive(Debug, Clone)]
 pub enum DrawCmd {
-    /// Прямоугольник/скруглённый прямоугольник (GMod `draw.RoundedBox`).
+    /// Rectangle / rounded rectangle (GMod `draw.RoundedBox`).
     Rect {
         radius: f32,
         x: f32,
@@ -29,7 +29,7 @@ pub enum DrawCmd {
         h: f32,
         color: crate::Color,
     },
-    /// Отрезок (GMod `draw.Line`).
+    /// Line segment (GMod `draw.Line`).
     Line {
         x1: f32,
         y1: f32,
@@ -38,51 +38,53 @@ pub enum DrawCmd {
         color: crate::Color,
         width: f32,
     },
-    /// Текст (для pre-compute буфера окна: заголовки/подписи кнопок и лейблов).
+    /// Text (for the window pre-compute buffer: titles/button labels and labels).
     Text {
         x: f32,
         y: f32,
         text: String,
         color: crate::Color,
-        /// true — центрировать по (x, y); false — левый край по (x, y).
+        /// true — center at (x, y); false — left edge at (x, y).
         center: bool,
     },
 }
 
-/// Кадр одного окна: pre-computed команды отрисовки + hit-зоны интерактивных
-/// виджетов. Вычисляется в Haupt-проходе (с Lua-колбэками), а closure egui-вьюпорта
-/// только «проигрывает» буфер и складывает клики в `events` (вьюпорт-колбэк обязан
-/// быть `Send + Sync + 'static`, а `mlua::Lua` — нет; см. шапку задачи 07).
+/// One window's frame: pre-computed draw commands + hit zones of interactive
+/// widgets. Computed in the main pass (with Lua callbacks), while the egui
+/// viewport closure only "plays back" the buffer and folds clicks into `events`
+/// (the viewport closure must be `Send + Sync + 'static`, while `mlua::Lua` is
+/// not; see task 07 header).
 #[derive(Debug, Clone, Default)]
 pub struct WindowBuf {
     pub cmds: Vec<DrawCmd>,
-    /// Hit-зоны интерактивных виджетов (rect в координатах окна + uid виджета).
+    /// Hit zones of interactive widgets (rect in window coordinates + widget uid).
     pub hits: Vec<(eframe::egui::Rect, u64)>,
 }
 
-/// Контекст одного кадра отрисовки.
+/// Context of a single render frame.
 ///
-/// ВАЖНО про блокировки: `queue`/`screen_size` — это `Mutex`, и лок нужно брать
-/// только на короткие операции (take/push/запись), **никогда не удерживая лок
-/// через вызовы Lua-колбэков**. Иначе `draw.*` изнутри `Paint(self,w,h)` попытается
-/// взять тот же мьютекс на том же потоке → дедлок (std::sync::Mutex не реентерабелен).
+/// IMPORTANT about locks: `queue`/`screen_size` are `Mutex`es and the lock must
+/// be taken only for short operations (take/push/write), **never held across
+/// Lua callback calls**. Otherwise `draw.*` from inside `Paint(self,w,h)` would
+/// try to take the same mutex on the same thread → deadlock (std::sync::Mutex
+/// is not reentrant).
 pub struct EngineCtx<'a> {
     pub lua: &'a Lua,
     pub ui: &'a mut eframe::egui::Ui,
     pub queue: &'a std::sync::Mutex<Vec<DrawCmd>>,
-    /// Размер окна (обновляется рендером; читается глобальной `ScreenSize()`).
+    /// Window size (updated by the render; read by the global `ScreenSize()`).
     pub screen_size: &'a std::sync::Mutex<(f32, f32)>,
-    /// Реестр окон (WinFrame): спеки + реальные границы (задача 07).
+    /// Window registry (WinFrame): specs + real bounds (task 07).
     pub registry: &'a Arc<Mutex<WindowRegistry>>,
-    /// Очередь событий из вьюпортов secondary-окон: (uid виджета, имя события).
+    /// Event queue from secondary-window viewports: (widget uid, event name).
     pub events: &'a Arc<Mutex<Vec<(u64, String)>>>,
-    /// Pre-computed кадры secondary-окон (uid окна -> буфер).
+    /// Pre-computed frames of secondary windows (window uid -> buffer).
     pub buffers: &'a Arc<Mutex<HashMap<u64, WindowBuf>>>,
-    /// Прямоугольники мониторов (physical px), для ScreenCenter(n)/Center(n).
+    /// Monitor rectangles (physical px), for ScreenCenter(n)/Center(n).
     pub monitors: &'a [crate::runtime::MonitorRect],
 }
 
-/// Рендер-бэкенд: обходит дерево виджетов и рисует его.
+/// Render backend: walks the widget tree and paints it.
 pub trait Engine {
     fn render(&mut self, ctx: &mut EngineCtx);
 }

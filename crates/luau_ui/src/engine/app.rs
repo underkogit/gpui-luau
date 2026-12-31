@@ -1,21 +1,22 @@
-//! Готовое eframe-приложение поверх [`Runtime`](crate::runtime::Runtime).
+//! Ready-made eframe application on top of [`Runtime`](crate::runtime::Runtime).
 //!
-//! Здесь инкапсулированы все обходные пути eframe/winit, чтобы демо-проектам
-//! не приходилось писать костыли (задача пользователя):
+//! All eframe/winit workarounds are encapsulated here so demo projects do not
+//! have to write hacks themselves (user task):
 //!
-//! 1. **Скрытое окно.** eframe 0.38 создаёт окно скрытым (`.with_visible(false)`,
-//!    фикс white-flash, emilk/egui#3631) и показывает его только после первого
-//!    *отрисованного* кадра (`post_rendering` → `set_visible(true)`). Но winit
-//!    выставляет внутренний флаг `VISIBLE` ещё в `WM_CREATE`, где `ShowWindow`
-//!    на части машин (NVIDIA-драйверы и др.) окно фактически не показывает;
-//!    повторный `set_visible(true)` даёт пустой diff состояний → `ShowWindow`
-//!    не вызывается → окно висит скрытым («белое», «Не отвечает» в заголовке).
-//!    Обход: форсируем переход `hide → show` через `winit_window()` (гарантирует
-//!    `ShowWindow` в нормальном контексте) + `ViewportCommand::Visible(true)`.
+//! 1. **Hidden window.** eframe 0.38 creates the window hidden (`.with_visible(false)`,
+//!    white-flash fix, emilk/egui#3631) and shows it only after the first
+//!    *rendered* frame (`post_rendering` → `set_visible(true)`). But winit sets
+//!    the internal `VISIBLE` flag already in `WM_CREATE`, where `ShowWindow`
+//!    on some machines (NVIDIA drivers etc.) effectively does not show the
+//!    window; a repeated `set_visible(true)` yields an empty state diff →
+//!    `ShowWindow` is not called → the window stays hidden ("blank", "Not
+//!    responding" in the title bar).
+//!    Workaround: force a `hide → show` transition via `winit_window()` (which
+//!    guarantees `ShowWindow` in a normal context) + `ViewportCommand::Visible(true)`.
 //!
-//! 2. **Дедлок очереди `draw.*`.** Лок очереди берётся только на короткие
-//!    take/push и никогда не удерживается через вызовы Lua-колбэков
-//!    (см. `engine/mod.rs` и `Runtime::render`).
+//! 2. **Deadlock of the `draw.*` queue.** The queue lock is taken only for
+//!    short take/push and is never held across Lua callback calls
+//!    (see `engine/mod.rs` and `Runtime::render`).
 
 use std::path::Path;
 use std::sync::{
@@ -32,20 +33,20 @@ use eframe::{
 
 use crate::runtime::Runtime;
 
-/// Готовое приложение: исполняет .luau-скрипт и рендерит его дерево виджетов.
+/// Ready-made application: executes a .luau script and renders its widget tree.
 pub struct LuauApp {
     pub runtime: Runtime,
-    /// `ViewportCommand::Visible(true)` уже отправлен.
+    /// `ViewportCommand::Visible(true)` has already been sent.
     shown: bool,
-    /// Попытки принудительного показа окна (см. шапку модуля).
+    /// Attempts to force-show the window (see the module header).
     show_attempts: u32,
-    /// Hot reload (Debug): флаг «скрипт-файл сохранён» + новый исходник.
-    /// Пишет наблюдатель-поток, читает рендер-поток в `App::ui`.
+    /// Hot reload (Debug): "script file saved" flag + the new source.
+    /// Written by the watcher thread, read by the render thread in `App::ui`.
     hot_changed: Arc<AtomicBool>,
     hot_pending: Arc<Mutex<Option<String>>>,
-    /// Hot reload включён: тогда `logic` просит перерисовку каждый кадр —
-    /// иначе winit-цикл eframe засыпает без внешних событий (окно не в
-    /// фокусе) и сохранённый файл остаётся незамеченным.
+    /// Hot reload is enabled: then `logic` requests a repaint every frame —
+    /// otherwise the eframe winit loop sleeps without external events (window
+    /// not focused) and the saved file goes unnoticed.
     hot_active: bool,
 }
 
@@ -68,23 +69,23 @@ impl LuauApp {
 }
 
 impl App for LuauApp {
-    /// Логика тикает каждый проход, в т.ч. когда окно скрыто — поэтому команда
-    /// `Visible(true)` гарантированно доходит до вьюпорта.
+    /// Logic ticks every pass, including while the window is hidden — so the
+    /// `Visible(true)` command reliably reaches the viewport.
     fn logic(&mut self, ctx: &Context, _frame: &mut Frame) {
         if !self.shown {
             self.shown = true;
             ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         }
-        // Hot reload: самодрав-реперент каждый кадр (см. поле hot_active).
+        // Hot reload: self-driven repaint every frame (see hot_active field).
         if self.hot_active {
             ctx.request_repaint();
         }
     }
 
     fn ui(&mut self, ui: &mut Ui, frame: &mut Frame) {
-        // Обход скрытого окна eframe/winit (подробности в шапке модуля):
-        // форсируем переход состояния hide→show — он гарантирует ShowWindow
-        // вне WM_CREATE. 3 попытки — на случай гонки инициализации окна.
+        // eframe/winit hidden-window workaround (details in the module header):
+        // force a hide→show state transition — it guarantees ShowWindow outside
+        // WM_CREATE. 3 attempts — in case of a window initialization race.
         if self.show_attempts < 3 {
             self.show_attempts += 1;
             if let Some(w) = frame.winit_window() {
@@ -93,7 +94,7 @@ impl App for LuauApp {
             }
         }
 
-        // Реальные границы главного окна -> реестр (GetSize/GetPos WinFrame).
+        // Real bounds of the main window -> registry (WinFrame GetSize/GetPos).
         if let Some(w) = frame.winit_window() {
             let main_uid = self
                 .runtime
@@ -123,12 +124,12 @@ impl App for LuauApp {
             }
         }
 
-        // Hot reload (Debug): файл скрипта сохранён — переисполняем его в
-        // свежем рантайме и рендерим новое дерево в этом же кадре.
+        // Hot reload (Debug): the script file was saved — re-execute it in a
+        // fresh runtime and render the new tree in this same frame.
         if self.hot_changed.swap(false, Ordering::Relaxed) {
-            eprintln!("[luau_ui] hot reload: флаг замечен в кадре, делаю reload");
-            // Guard мьютекса дропается на конце let — внутри блока можно
-            // брать &mut self (reload).
+            eprintln!("[luau_ui] hot reload: flag seen in frame, reloading");
+            // The mutex guard drops at the end of the let — inside the block
+            // we may take &mut self (reload).
             let pending_src = self
                 .hot_pending
                 .lock()
@@ -139,7 +140,7 @@ impl App for LuauApp {
             }
         }
 
-        // CentralPanel без отступов — координаты виджетов = экранные.
+        // CentralPanel without padding — widget coordinates = screen coordinates.
         CentralPanel::default().show(ui, |ui| {
             self.runtime.render(ui);
         });
@@ -147,11 +148,11 @@ impl App for LuauApp {
 }
 
 impl LuauApp {
-    /// Hot reload: новый рантайм из свежего исходника; старые secondary-окна
-    /// закрываются. При ошибке (runtime/скрипт) текущий рантайм сохраняется,
-    /// ошибка печатается в stderr — окно продолжает работать на старом дереве.
+    /// Hot reload: a new runtime from the fresh source; old secondary windows
+    /// are closed. On error (runtime/script) the current runtime is kept and
+    /// the error is printed to stderr — the window keeps working on the old tree.
     fn reload(&mut self, ui: &mut Ui, src: String) {
-        // Закрыть вьюпорты secondary-окон старого рантайма.
+        // Close the viewports of the old runtime's secondary windows.
         let uids: Vec<u64> = {
             let g = self
                 .runtime
@@ -173,15 +174,15 @@ impl LuauApp {
         let fresh = match Runtime::new() {
             Ok(rt) => rt,
             Err(e) => {
-                eprintln!("[luau_ui] hot reload: ошибка рантайма: {e}");
+                eprintln!("[luau_ui] hot reload: runtime error: {e}");
                 return;
             }
         };
         if let Err(e) = fresh.eval(&src) {
-            eprintln!("[luau_ui] hot reload: ошибка скрипта: {e}");
+            eprintln!("[luau_ui] hot reload: script error: {e}");
             return;
         }
-        // Главный WinFrame нового рантайма = уже запущенное OS-окно.
+        // The main WinFrame of the new runtime = the already-running OS window.
         let main_uid = {
             let g = fresh.registry.lock().unwrap_or_else(|e| e.into_inner());
             g.main().map(|s| s.uid)
@@ -195,13 +196,13 @@ impl LuauApp {
                 .map(|s| s.launched = true);
         }
         self.runtime = fresh;
-        println!("[luau_ui] hot reload: скрипт переисполнен");
+        println!("[luau_ui] hot reload: script re-executed");
     }
 }
 
-/// Наблюдатель за файлом скрипта (Debug): каждые 300 мс сверяет mtime; при
-/// изменении кладёт свежий исходник в `pending` и поднимает флаг `changed`.
-/// Перечитывает через 150 мс после детекта — чтобы поймать конец записи файла.
+/// Script file watcher (Debug): checks the mtime every 300 ms; on change puts
+/// the fresh source into `pending` and raises the `changed` flag. Re-reads
+/// 150 ms after detection — to catch the end of the file write.
 fn spawn_hot_reload(
     watch: std::path::PathBuf,
     changed: Arc<AtomicBool>,
@@ -216,7 +217,7 @@ fn spawn_hot_reload(
             };
             if last != Some(modified) {
                 last = Some(modified);
-                thread::sleep(Duration::from_millis(150)); // settle после записи
+                thread::sleep(Duration::from_millis(150)); // settle after the write
                 if let Ok(src) = std::fs::read_to_string(&watch) {
                     *pending.lock().unwrap_or_else(|e| e.into_inner()) = Some(src);
                     changed.store(true, Ordering::Relaxed);
@@ -226,16 +227,17 @@ fn spawn_hot_reload(
     });
 }
 
-/// Создать рантайм, исполнить .luau-скрипт и запустить окно (блокирующий вызов).
+/// Create the runtime, execute the .luau script and start the window
+/// (blocking call).
 ///
-/// `watch` — путь к .luau-файлу для hot reload (Debug): при сохранении файла
-/// скрипт переисполняется в свежем рантайме без перезапуска окна. `None` —
-/// слежения нет (Release-поведение).
+/// `watch` — path to the .luau file for hot reload (Debug): on save the script
+/// is re-executed in a fresh runtime without restarting the window. `None` —
+/// no watching (Release behavior).
 ///
-/// Ошибки скрипта/окна возвращаются вызывающему (демо не глотает их).
+/// Script/window errors are returned to the caller (the demo does not swallow them).
 ///
-/// Геометрия главного окна берётся из реестра: первый созданный `WinFrame`
-/// (задача 07) задаёт заголовок/размер/позицию (centered → центр монитора).
+/// Main window geometry comes from the registry: the first created `WinFrame`
+/// (task 07) sets title/size/position (centered → monitor center).
 pub fn run(script: &str, watch: Option<&Path>) -> Result<(), String> {
     let runtime = Runtime::new().map_err(|e| e.to_string())?;
     runtime.eval(script).map_err(|e| e.to_string())?;

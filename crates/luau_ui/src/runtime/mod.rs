@@ -1,12 +1,12 @@
-//! Мост Luau ↔ Rust (см. `Temp/03_api_design.md`, `Temp/06_file_structure.md`).
+//! Luau ↔ Rust bridge (see `Temp/03_api_design.md`, `Temp/06_file_structure.md`).
 //!
-//! [`Runtime`] владеет Luau-VM (mlua, feature `luau`) и регистрирует глобальные
-//! примитивы: `vgui.Create`, `Color`, `color_white/black`, `draw.*`, `print`,
-//! `ScreenSize`, Dock-константы и таблицу `_roots` (корни дерева виджетов).
+//! [`Runtime`] owns the Luau VM (mlua, feature `luau`) and registers the
+//! global primitives: `vgui.Create`, `Color`, `color_white/black`, `draw.*`,
+//! `print`, `ScreenSize`, the Dock constants and the `_roots` table (tree roots).
 //!
-//! Дерево виджетов живёт **в Luau** (таблицы с метатаблицей методов) — Rust-движок
-//! его только читает и рисует. Модель исполнения: **один поток** (event loop
-//! eframe = вызовы Lua из рендера, без каналов и блокировок).
+//! The widget tree lives **in Luau** (tables with a methods metatable) — the
+//! Rust engine only reads and paints it. Execution model: **single thread**
+//! (eframe event loop = Lua calls from render, no channels and no locks).
 
 pub mod convert;
 pub mod globals;
@@ -19,7 +19,7 @@ use mlua::{Function, Lua, Table, Value};
 
 use crate::engine::{egui::EguiEngine, DrawCmd, Engine, EngineCtx, WindowBuf};
 
-/// Прямоугольник монитора (physical pixels).
+/// Monitor rectangle (physical pixels).
 #[derive(Debug, Clone, Copy)]
 pub struct MonitorRect {
     pub x: f32,
@@ -34,7 +34,7 @@ impl MonitorRect {
     }
 }
 
-/// Спек окна `WinFrame` (задача 07): настоящее OS-окно (egui-вьюпорт).
+/// `WinFrame` window spec (task 07): a real OS window (egui viewport).
 #[derive(Debug, Clone)]
 pub struct WindowSpec {
     pub uid: u64,
@@ -42,21 +42,21 @@ pub struct WindowSpec {
     pub w: f32,
     pub h: f32,
     pub centered: bool,
-    /// Номер монитора для `Center(n)` (0 = основной).
+    /// Monitor number for `Center(n)` (0 = primary).
     pub monitor: usize,
     pub topmost: bool,
     pub launched: bool,
-    /// Первый созданный WinFrame = главное окно eframe (его subtree = контент).
+    /// The first created WinFrame = the main eframe window (its subtree = content).
     pub is_main: bool,
-    /// Отложенные команды после запуска: позиция (egui-точки) / topmost /
-    /// внутренний размер / заголовок.
+    /// Deferred commands after launch: position (egui points) / topmost /
+    /// inner size / title.
     pub pending_pos: Option<(f32, f32)>,
     pub pending_topmost: Option<bool>,
     pub pending_size: Option<(f32, f32)>,
     pub pending_title: Option<String>,
 }
 
-/// Реестр окон: спеки + реальные внешние границы (egui-точки, x,y,w,h).
+/// Window registry: specs + real outer bounds (egui points, x,y,w,h).
 #[derive(Default)]
 pub struct WindowRegistry {
     pub specs: Vec<WindowSpec>,
@@ -95,7 +95,7 @@ impl WindowRegistry {
         self.bounds.remove(&uid);
     }
 
-    /// uid запущенных НЕ-главных окон (для вьюпортов).
+    /// uids of launched NON-main windows (for viewports).
     pub fn secondary_launched(&self) -> Vec<u64> {
         self.specs
             .iter()
@@ -109,7 +109,7 @@ impl WindowRegistry {
     }
 }
 
-/// Список мониторов (physical px). Windows: `EnumDisplayMonitors`.
+/// Monitor list (physical px). Windows: `EnumDisplayMonitors`.
 #[cfg(windows)]
 pub fn collect_monitors() -> Vec<MonitorRect> {
     use windows_sys::Win32::Foundation::{BOOL, LPARAM, RECT, TRUE};
@@ -154,7 +154,7 @@ pub fn collect_monitors() -> Vec<MonitorRect> {
     }]
 }
 
-/// Найти виджет по `_uid` в дереве (обход `_roots` + children рекурсивно).
+/// Find a widget by `_uid` in the tree (walk `_roots` + children recursively).
 pub fn find_widget(lua: &Lua, uid: u64) -> Option<Table> {
     fn walk(list: &Table, uid: u64) -> Option<Table> {
         let n = list.len().unwrap_or(0);
@@ -175,26 +175,26 @@ pub fn find_widget(lua: &Lua, uid: u64) -> Option<Table> {
     walk(&roots, uid)
 }
 
-/// Luau-рантайм + движок отрисовки.
+/// Luau runtime + render engine.
 pub struct Runtime {
     lua: Lua,
     engine: EguiEngine,
-    /// Очередь команд `draw.*` (общая с Lua-замыканиями через Arc).
+    /// `draw.*` command queue (shared with Lua closures via Arc).
     queue: Arc<Mutex<Vec<DrawCmd>>>,
-    /// Размер окна (общий с глобальной `ScreenSize()`).
+    /// Window size (shared with the global `ScreenSize()`).
     screen_size: Arc<Mutex<(f32, f32)>>,
-    /// Реестр окон WinFrame (задача 07).
+    /// WinFrame window registry (task 07).
     pub registry: Arc<Mutex<WindowRegistry>>,
-    /// События из вьюпортов secondary-окон: (uid виджета, имя события).
+    /// Events from secondary-window viewports: (widget uid, event name).
     pub events: Arc<Mutex<Vec<(u64, String)>>>,
-    /// Pre-computed кадры secondary-окон (uid окна -> буфер команд/hits).
+    /// Pre-computed frames of secondary windows (window uid -> command/hit buffer).
     pub buffers: Arc<Mutex<HashMap<u64, WindowBuf>>>,
-    /// Прямоугольники мониторов (physical px), неизменяемы после старта.
+    /// Monitor rectangles (physical px), immutable after startup.
     pub monitors: Arc<Vec<MonitorRect>>,
 }
 
 impl Runtime {
-    /// Создать VM и зарегистрировать все примитивы.
+    /// Create the VM and register all primitives.
     pub fn new() -> mlua::Result<Self> {
         let lua = Lua::new();
         let queue = Arc::new(Mutex::new(Vec::new()));
@@ -224,25 +224,26 @@ impl Runtime {
         &self.lua
     }
 
-    /// Исполнить строку .luau-кода (возвращает значение `return`-а, если есть).
+    /// Execute a string of .luau code (returns the `return` value, if any).
     pub fn eval(&self, src: &str) -> mlua::Result<Value> {
         self.lua.load(src).eval()
     }
 
-    /// Прочитать и исполнить .luau-файл.
+    /// Read and execute a .luau file.
     pub fn load_file(&self, path: impl AsRef<Path>) -> mlua::Result<Value> {
         let src = std::fs::read_to_string(path.as_ref())
             .map_err(|e| mlua::Error::ExternalError(Arc::new(e)))?;
         self.eval(&src)
     }
 
-    /// Отрисовать текущее дерево виджетов (вызывается каждый кадр из `App::ui`).
+    /// Render the current widget tree (called every frame from `App::ui`).
     ///
-    /// Локи очереди/размера НЕ удерживаются через вызовы Lua-колбэков —
-    /// иначе `draw.*` внутри `Paint` повесит поток (дедлок, см. engine/mod.rs).
+    /// The queue/size locks are NOT held across Lua callback calls —
+    /// otherwise `draw.*` inside `Paint` would hang the thread (deadlock,
+    /// see engine/mod.rs).
     pub fn render(&mut self, ui: &mut eframe::egui::Ui) {
-        // События из вьюпортов secondary-окон (клики) — диспетчеризуем в Lua
-        // ДО рендера кадра (один поток; локи не держим через вызовы Lua).
+        // Events from secondary-window viewports (clicks) — dispatch into Lua
+        // BEFORE rendering the frame (single thread; no locks across Lua calls).
         self.drain_events();
 
         let mut ctx = EngineCtx {
@@ -258,7 +259,7 @@ impl Runtime {
         self.engine.render(&mut ctx);
     }
 
-    /// Диспетчеризация отложенных событий вьюпортов: `click` -> DoClick + слушатели.
+    /// Dispatch deferred viewport events: `click` -> DoClick + listeners.
     fn drain_events(&self) {
         let events: Vec<(u64, String)> = {
             let mut g = self.events.lock().unwrap_or_else(|e| e.into_inner());
@@ -271,7 +272,7 @@ impl Runtime {
             if ev == "click" {
                 if let Ok(Some(f)) = widget.get::<Option<Function>>("DoClick") {
                     if let Err(e) = f.call::<()>(widget.clone()) {
-                        eprintln!("[luau_ui] DoClick() ошибка: {e}");
+                        eprintln!("[luau_ui] DoClick() error: {e}");
                     }
                 }
                 if let Ok(listeners) = widget.get::<Table>("_listeners") {
@@ -280,7 +281,7 @@ impl Runtime {
                         for i in 1..=n {
                             if let Ok(f) = list.get::<Function>(i) {
                                 if let Err(e) = f.call::<()>(widget.clone()) {
-                                    eprintln!("[luau_ui] слушатель 'click' ошибка: {e}");
+                                    eprintln!("[luau_ui] 'click' listener error: {e}");
                                 }
                             }
                         }
@@ -293,7 +294,7 @@ impl Runtime {
 
 impl Default for Runtime {
     fn default() -> Self {
-        Self::new().expect("не удалось создать Luau-рантайм")
+        Self::new().expect("failed to create the Luau runtime")
     }
 }
 
@@ -325,13 +326,13 @@ mod tests {
             assert(bx == 10 and by == 10, "GetPos")
             -- Parent system
             assert(btn:GetParent() == frame, "GetParent")
-            -- Center относительно экрана (ScreenSize по умолчанию 1280x720)
+            -- Center relative to the screen (ScreenSize defaults to 1280x720)
             local fx, fy = frame:GetPos()
             assert(fx == 490 and fy == 210, "Center: " .. fx .. "," .. fy)
             -- Color
             local c = Color(1, 2, 3)
             assert(c.r == 1 and c.g == 2 and c.b == 3 and c.a == 255, "Color")
-            -- draw.RoundedBox -> очередь команд (проверяется в Rust ниже)
+            -- draw.RoundedBox -> command queue (checked in Rust below)
             draw.RoundedBox(4, 0, 0, 10, 10, color_white)
             --Dock + AddSheet
             local sheet = vgui.Create("DPropertySheet", frame)
@@ -346,12 +347,12 @@ mod tests {
         )
         .unwrap();
 
-        // _roots: один корень — frame.
+        // _roots: a single root — frame.
         let g = rt.lua().globals();
         let roots: Table = g.get("_roots").unwrap();
         assert_eq!(roots.len().unwrap(), 1);
 
-        // У очереди команд есть запись от draw.RoundedBox.
+        // The command queue has an entry from draw.RoundedBox.
         let q = rt.queue.lock().unwrap();
         assert_eq!(q.len(), 1);
         assert!(
@@ -362,14 +363,14 @@ mod tests {
     #[test]
     fn cycle_guard_and_remove() {
         let rt = Runtime::new().unwrap();
-        // Цикл: виджет себе в родители — ошибка (pcall перехватывает).
+        // Cycle: a widget as its own parent — an error (pcall catches it).
         let v = rt
             .eval(
                 r#"
             local a = vgui.Create("DPanel")
             local ok = pcall(function() a:SetParent(a) end)
-            assert(not ok, "цикл должен быть запрещён")
-            -- Remove отцепляет от родителей
+            assert(not ok, "cycle must be forbidden")
+            -- Remove detaches from parents
             local frame = vgui.Create("Frame")
             local child = vgui.Create("DPanel", frame)
             child:Remove()
@@ -378,10 +379,10 @@ mod tests {
             )
             .unwrap();
 
-        // children у frame опустели после Remove.
+        // frame's children are empty after Remove.
         let frame = match v {
             Value::Table(t) => t,
-            other => panic!("ожидалась таблица: {other:?}"),
+            other => panic!("expected a table: {other:?}"),
         };
         let children: Table = frame.get("children").unwrap();
         assert_eq!(children.len().unwrap(), 0);
@@ -403,7 +404,7 @@ mod tests {
             .unwrap();
         let btn = match v {
             Value::Table(t) => t,
-            other => panic!("ожидалась таблица: {other:?}"),
+            other => panic!("expected a table: {other:?}"),
         };
         let listeners: Table = btn.get("_listeners").unwrap();
         let click_list: Table = listeners.get("click").unwrap();
@@ -426,7 +427,7 @@ mod tests {
         assert!(r.is_err());
     }
 
-    // --- Задача 07: WinFrame / реестр окон / интроспекция -----------------------
+    // --- Task 07: WinFrame / window registry / introspection -----------------------
 
     #[test]
     fn winframe_registry_and_show() {
@@ -448,7 +449,7 @@ mod tests {
         .unwrap();
         let g = rt.registry.lock().unwrap();
         assert_eq!(g.specs.len(), 2);
-        assert!(g.specs[0].is_main, "первый WinFrame = главное окно");
+        assert!(g.specs[0].is_main, "the first WinFrame is the main window");
         assert!(g.specs[0].launched && g.specs[0].topmost && g.specs[0].centered);
         assert_eq!(g.specs[0].title, "Main");
         assert!(g.specs[1].launched && !g.specs[1].topmost);
@@ -467,7 +468,7 @@ mod tests {
         )
         .unwrap();
         let g = rt.registry.lock().unwrap();
-        assert!(g.specs.is_empty(), "Frame = виджет, не окно");
+        assert!(g.specs.is_empty(), "Frame is a widget, not a window");
     }
 
     #[test]
@@ -488,7 +489,7 @@ mod tests {
             .unwrap();
         match v {
             Value::Integer(n) => assert_eq!(n, 2),
-            other => panic!("ожидался Integer: {other:?}"),
+            other => panic!("expected Integer: {other:?}"),
         }
     }
 
@@ -496,13 +497,13 @@ mod tests {
     fn screencenter_primary_and_bounds() {
         let rt = Runtime::new().unwrap();
         let v = rt.eval("return ScreenCenter(0)").unwrap();
-        // mlua целые числа отдаёт как Integer — принимаем оба варианта.
+        // mlua returns integers as Integer — accept both variants.
         match v {
-            Value::Integer(n) => assert!(n > 0, "центр основного экрана > 0"),
-            Value::Number(n) => assert!(n > 0.0, "центр основного экрана > 0"),
-            other => panic!("ожидался число: {other:?}"),
+            Value::Integer(n) => assert!(n > 0, "primary screen center > 0"),
+            Value::Number(n) => assert!(n > 0.0, "primary screen center > 0"),
+            other => panic!("expected a number: {other:?}"),
         }
-        // Номер вне диапазона — ошибка.
+        // Out-of-range number — an error.
         assert!(rt.eval("ScreenCenter(99)").is_err());
     }
 
@@ -519,6 +520,6 @@ mod tests {
         )
         .unwrap();
         let g = rt.registry.lock().unwrap();
-        assert!(g.specs.is_empty(), "Remove на WinFrame убирает спеку");
+        assert!(g.specs.is_empty(), "Remove on a WinFrame removes the spec");
     }
 }

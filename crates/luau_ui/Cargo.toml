@@ -5,12 +5,12 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# Luau-рантайм (vm lua0 из mlua, feature "luau").
+# Luau runtime (vm lua0 from mlua, feature "luau").
 mlua = { version = "0.12.3", features = ["luau"] }
-# Движок отрисовки: eframe (egui). Immediate-mode ложится на Paint(self,w,h) 1:1
-# (см. Temp/02_research_engines.md — рекомендация egui/eframe).
+# Render engine: eframe (egui). Immediate-mode maps onto Paint(self,w,h) 1:1
+# (see Temp/02_research_engines.md — the egui/eframe recommendation).
 eframe = "0.38"
 
 [target.'cfg(windows)'.dependencies]
-# EnumDisplayMonitors — список мониторов для ScreenCenter(n) (задача 07).
+# EnumDisplayMonitors — monitor list for ScreenCenter(n) (task 07).
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }

@@ -1,10 +1,11 @@
-//! Secondary-окна: запуск/обновление/закрытие egui-вьюпортов (задача 07).
+//! Secondary windows: launch/update/close egui viewports (task 07).
 //!
-//! Контент окна PRE-COMPUTED в Haupt-проходе (тут есть Lua): `compute_window`
-//! собирает `WindowBuf { cmds, hits }` в `buffers`. Closure egui-вьюпорта
-//! (`show_viewport_deferred`) обязана быть `Send + Sync + 'static`, а
-//! `mlua::Lua` — нет, поэтому closure только проигрывает буфер и складывает
-//! клики в `events` (диспетчеризуется `Runtime::drain_events`).
+//! Window content is PRE-COMPUTED in the main pass (Lua lives there):
+//! `compute_window` collects `WindowBuf { cmds, hits }` into `buffers`. The
+//! egui viewport closure (`show_viewport_deferred`) must be
+//! `Send + Sync + 'static`, while `mlua::Lua` is not — so the closure only
+//! plays back the buffer and folds clicks into `events`
+//! (dispatched by `Runtime::drain_events`).
 
 use eframe::egui::{
     FontId, Id, Pos2, Rect, Sense, Vec2, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel,
@@ -18,20 +19,21 @@ use super::events::emit_resize;
 use super::EguiEngine;
 
 impl EguiEngine {
-    /// Запуск/обновление/закрытие вьюпортов secondary-окон (задача 07).
+    /// Launch/update/close viewports of secondary windows (task 07).
     ///
-    /// Контент окна PRE-COMPUTED в Haupt-проходе (тут есть Lua): `compute_window`
-    /// собирает `WindowBuf { cmds, hits }` в `buffers`. Closure egui-вьюпорта
-    /// (`show_viewport_deferred`) обязана быть `Send + Sync + 'static`, а
-    /// `mlua::Lua` — нет, поэтому closure только проигрывает буфер и складывает
-    /// клики в `events` (диспетчеризуется `Runtime::drain_events`).
+    /// Window content is PRE-COMPUTED in the main pass (Lua lives there):
+    /// `compute_window` collects `WindowBuf { cmds, hits }` into `buffers`.
+    /// The egui viewport closure (`show_viewport_deferred`) must be
+    /// `Send + Sync + 'static`, while `mlua::Lua` is not — so the closure
+    /// only plays back the buffer and folds clicks into `events`
+    /// (dispatched by `Runtime::drain_events`).
     pub(super) fn manage_viewports(&mut self, ctx: &mut EngineCtx) {
         let secondary: Vec<u64> = {
             let g = ctx.registry.lock().unwrap_or_else(|e| e.into_inner());
             g.secondary_launched()
         };
 
-        // --- close: окно удалено из реестра -> закрыть вьюпорт ------------------
+        // --- close: window removed from registry -> close viewport ------------------
         let known: Vec<u64> = self.known_viewports.iter().copied().collect();
         for uid in known {
             let launched = ctx
@@ -64,7 +66,7 @@ impl EguiEngine {
                 .cloned();
             let Some(spec) = spec else { continue };
 
-            // Pre-compute буфера окна (Lua-колбэки внутри — в Haupt-проходе).
+            // Pre-compute the window buffer (Lua callbacks inside — in the main pass).
             if let Some(widget) = find_widget(ctx.lua, uid) {
                 let mut buf = WindowBuf::default();
                 self.compute_window(
@@ -126,8 +128,8 @@ impl EguiEngine {
                     }
                 });
 
-            // Отложенные команды (SetPos/Center/MakePopup/SetSize/SetTitle
-            // после запуска): применить и очистить.
+            // Deferred commands (SetPos/Center/MakePopup/SetSize/SetTitle
+            // after launch): apply and clear.
             let pendings = {
                 let mut g = ctx.registry.lock().unwrap_or_else(|e| e.into_inner());
                 if let Some(s) = g.get_mut(uid) {
@@ -167,7 +169,7 @@ impl EguiEngine {
                     .send_viewport_cmd_to(vid, ViewportCommand::Title(title));
             }
 
-            // Реальные границы + событие "resize" для окна.
+            // Real bounds + "resize" event for the window.
             let info = ctx.ui.input(|i| i.raw.viewports.get(&vid).cloned());
             if let Some(info) = info {
                 let pp = info.native_pixels_per_point.unwrap_or(1.0);

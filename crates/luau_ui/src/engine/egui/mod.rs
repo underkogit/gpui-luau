@@ -1,14 +1,16 @@
-//! Бэкенд **egui/eframe** (immediate-mode).
+//! **egui/eframe** backend (immediate-mode).
 //!
-//! Каждый кадр (`Engine::render`):
-//! 1. снимает дерево виджетов из Luau (глобальная таблица `_roots`);
-//! 2. считает абсолютные rect'ы (родитель + `SetPos`/`Dock`/`SizeToContents`);
-//! 3. рисует: фон → `Paint(self,w,h)`-колбэки из Lua (команды `draw.*` из очереди)
-//!    → текст → hit-test кликов (`DoClick` / слушатели `"click"`);
-//! 4. обновляет размер окна (событие `"resize"` для корней).
+//! Every frame (`Engine::render`):
+//! 1. snapshots the widget tree from Luau (the global `_roots` table);
+//! 2. computes absolute rects (parent + `SetPos`/`Dock`/`SizeToContents`);
+//! 3. paints: background → `Paint(self,w,h)` callbacks from Lua (`draw.*`
+//!    commands from the queue) → text → click hit-test (`DoClick` / `"click"`
+//!    listeners);
+//! 4. updates the window size (a `"resize"` event for roots).
 //!
-//! Модель живёт в Luau (см. `Temp/03_api_design.md` §7): Rust только читает
-//! таблицы и рисует. Ошибки Lua-колбэков печатаются в stderr, рендер не падает.
+//! The model lives in Luau (see `Temp/03_api_design.md` §7): Rust only reads
+//! the tables and paints. Lua callback errors are printed to stderr; render
+//! does not crash.
 
 mod draw;
 mod events;
@@ -31,11 +33,11 @@ use self::layout::{has_scrolled_parent, layout_children, layout_widget, snapshot
 pub struct EguiEngine {
     font: FontId,
     last_screen: Option<(f32, f32)>,
-    /// Уникальный счётчик виджетов за кадр (стабиден, пока дерево не меняется).
+    /// Unique per-frame widget counter (stable while the tree does not change).
     draw_index: usize,
-    /// uid запущенных secondary-окон (вьюпортов), которые мы уже создали.
+    /// uids of launched secondary windows (viewports) that we already created.
     known_viewports: HashSet<u64>,
-    /// Последний известный inner-size каждого secondary-окна (для "resize").
+    /// Last known inner size of each secondary window (for "resize").
     last_sizes: HashMap<u64, (f32, f32)>,
 }
 
@@ -55,7 +57,7 @@ impl Engine for EguiEngine {
     fn render(&mut self, ctx: &mut EngineCtx) {
         self.draw_index = 0;
 
-        // --- размер окна -> ScreenSize() + событие "resize" -------------------
+        // --- window size -> ScreenSize() + "resize" event -------------------
         let screen = ctx.ui.min_rect().size();
         let (sw, sh) = (screen.x.max(1.0), screen.y.max(1.0));
         if let Ok(mut g) = ctx.screen_size.lock() {
@@ -67,12 +69,13 @@ impl Engine for EguiEngine {
             .unwrap_or(true);
         self.last_screen = Some((sw, sh));
 
-        // --- 1. снимок корней --------------------------------------------------
+        // --- 1. roots snapshot --------------------------------------------------
         let roots = snapshot_roots(ctx.lua);
 
-        // --- 2. layout: плоский список (виджет, абсолютный rect) ---------------
-        // WinFrame в главномдереве НЕ рисуется как виджет: главное окно = его
-        // children в полном rect окна; secondary WinFrame живут в своих вьюпортах.
+        // --- 2. layout: flat list (widget, absolute rect) ---------------
+        // A WinFrame in the main tree is NOT painted as a widget: the main
+        // window = its children in the full window rect; secondary WinFrames
+        // live in their own viewports.
         let mut flat: Vec<(Table, Rect)> = Vec::with_capacity(roots.len());
         for root in &roots {
             let kind = root.get::<String>("kind").unwrap_or_default();
@@ -86,7 +89,7 @@ impl Engine for EguiEngine {
                     .map(|s| s.is_main)
                     .unwrap_or(false);
                 if is_main {
-                    // Фон главного окна = bg самого WinFrame (визуал GMod-фрейма).
+                    // Main window background = the WinFrame's own bg (GMod frame look).
                     let paint_bg = root.get::<bool>("paint_bg").unwrap_or(true);
                     if paint_bg {
                         let bg = root
@@ -116,9 +119,9 @@ impl Engine for EguiEngine {
             );
         }
 
-        // --- 3. отрисовка ------------------------------------------------------
-        // Хвост очереди (draw.* вне Paint-колбэка) — рисуем в абсолютных координатах.
-        // Лок — только на take, гвард дропается в конце выражения.
+        // --- 3. painting ------------------------------------------------------
+        // Queue tail (draw.* outside Paint callbacks) — paint in absolute coordinates.
+        // The lock is only for take; the guard drops at the end of the expression.
         let tail = std::mem::take(&mut *ctx.queue.lock().unwrap_or_else(|e| e.into_inner()));
         let font = self.font.clone();
         let painter = ctx.ui.painter();
@@ -136,15 +139,15 @@ impl Engine for EguiEngine {
             if rect.width() <= 0.0 || rect.height() <= 0.0 {
                 continue;
             }
-            // Дети DScrollPanel рисуются внутри родителя (с clip'ом панели),
-            // поэтому в общем цикле они пропускаются.
+            // DScrollPanel children are painted inside the parent (with the
+            // panel's clip), so they are skipped in the general loop.
             if has_scrolled_parent(widget) {
                 continue;
             }
             self.draw_widget(ctx, widget, rect, None);
         }
 
-        // --- 4. secondary-окна: вьюпорты + буферы + команды + закрытия ---------
+        // --- 4. secondary windows: viewports + buffers + commands + closes ---------
         self.manage_viewports(ctx);
     }
 }

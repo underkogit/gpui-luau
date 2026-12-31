@@ -1,27 +1,30 @@
 //! # luau_ui
 //!
-//! UI-библиотека: **Luau** описывает интерфейс (императивный API в духе GMod VGUI:
-//! `vgui.Create`, `PANEL:Init()`, `Paint(self,w,h)`, `SetSize`, `Dock`, `DoClick`),
-//! а под капотом его рендерит Rust GPU-движок (egui/eframe).
+//! UI library: **Luau** describes the interface (an imperative API in the
+//! spirit of GMod VGUI: `vgui.Create`, `PANEL:Init()`, `Paint(self,w,h)`,
+//! `SetSize`, `Dock`, `DoClick`), while a Rust GPU engine (egui/eframe)
+//! renders it under the hood.
 //!
-//! Архитектурный принцип (см. `Temp/01_project.md`):
-//!   * Luau-сторона  = модель + логика + события;
-//!   * Rust-движок   = отрисовка.
+//! Architectural principle (see `Temp/01_project.md`):
+//!   * Luau side  = model + logic + events;
+//!   * Rust engine = rendering.
 //!
-//! ## Слои
-//! - [`runtime`] — мост Luau: [`Runtime`](runtime::Runtime) владеет VM (mlua+Luau),
-//!   регистрирует примитивы (`vgui.Create`, `Color`, `draw.*`, `print`, `ScreenSize`)
-//!   и исполняет .luau-скрипты. Дерево виджетов живёт **в Luau** (таблицы),
-//!   Rust-движок его только читает и рисует (см. `Temp/03_api_design.md` §7).
-//! - [`engine`] — абстракция рендер-бэкенда: trait [`Engine`](engine::Engine) +
-//!   бэкенд [`egui`](engine::egui) (immediate-mode: каждый кадр проходит по дереву
-//!   и рисует; `Paint(self,w,h)` из Lua = per-frame draw-колбэк).
+//! ## Layers
+//! - [`runtime`] — the Luau bridge: [`Runtime`](runtime::Runtime) owns the VM
+//!   (mlua + Luau), registers the primitives (`vgui.Create`, `Color`, `draw.*`,
+//!   `print`, `ScreenSize`) and executes .luau scripts. The widget tree lives
+//!   **in Luau** (tables); the Rust engine only reads and paints it
+//!   (see `Temp/03_api_design.md` §7).
+//! - [`engine`] — render backend abstraction: the [`Engine`](engine::Engine)
+//!   trait + the [`egui`](engine::egui) backend (immediate-mode: every frame
+//!   walks the tree and paints; `Paint(self,w,h)` from Lua = per-frame draw
+//!   callback).
 //!
-//! Ниже — standalone-типы **модели** (цвет/прямоугольник/дерево виджетов). Они
-//! не зависят ни от Luau, ни от движка: полезны как геометрия-ядро для бэкендов
-//! и для headless-тестов. Runtime-путь использует Lua-дерево напрямую.
+//! Below are the standalone **model** types (color/rectangle/widget tree). They
+//! depend on neither Luau nor the engine: useful as a geometry core for
+//! backends and for headless tests. The runtime path uses the Lua tree directly.
 
-/// Цвет в формате RGBA (аналог Luau `Color(r, g, b, a)`).
+/// RGBA color (analogue of Luau `Color(r, g, b, a)`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Color {
     pub r: u8,
@@ -39,7 +42,7 @@ impl Color {
     pub const BLACK: Color = Color::new(0, 0, 0, 255);
 }
 
-/// Прямоугольник виджета (позиция относительно родителя + размер).
+/// Widget rectangle (position relative to parent + size).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rect {
     pub x: f32,
@@ -54,7 +57,7 @@ impl Rect {
     }
 }
 
-/// Тип виджета (аналог classname из `vgui.Create`).
+/// Widget type (analogue of the classname from `vgui.Create`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WidgetKind {
     Frame { title: String },
@@ -63,10 +66,11 @@ pub enum WidgetKind {
     Label { text: String },
 }
 
-/// Виджет в дереве UI.
+/// A widget in the UI tree.
 ///
-/// Родитель/дети хранятся **индексами** в арене `UiModel.widgets` (а не ссылками) —
-/// это исключает циклические ссылки (см. `Temp/03_api_design.md` §7).
+/// Parent/children are stored as **indices** into the `UiModel.widgets` arena
+/// (not references) — this rules out cyclic references
+/// (see `Temp/03_api_design.md` §7).
 #[derive(Debug, Clone)]
 pub struct Widget {
     pub kind: WidgetKind,
@@ -88,10 +92,10 @@ impl Widget {
     }
 }
 
-/// Модель UI: арена виджетов + список корней.
+/// UI model: widget arena + root list.
 ///
-/// standalone-геометрическое ядро (без Luau/движка); используется тестами и
-/// может служить базой для других бэкендов. Runtime-путь хранит дерево в Lua.
+/// Standalone geometric core (without Luau/engine); used by tests and can
+/// serve as a base for other backends. The runtime path stores the tree in Lua.
 #[derive(Debug, Default)]
 pub struct UiModel {
     pub widgets: Vec<Widget>,
@@ -103,10 +107,10 @@ impl UiModel {
         Self::default()
     }
 
-    /// Добавить виджет; вернуть его индекс в арене.
+    /// Add a widget; return its index in the arena.
     pub fn add(&mut self, w: Widget) -> usize {
         let idx = self.widgets.len();
-        // привязка к родителю, если он уже задан
+        // attach to parent, if already set
         if let Some(p) = w.parent {
             if let Some(parent_widget) = self.widgets.get_mut(p) {
                 parent_widget.children.push(idx);
@@ -116,19 +120,19 @@ impl UiModel {
         idx
     }
 
-    /// Установить родителя виджету (`Panel:SetParent(parent)`).
-    /// С индексами + защитой от цикла.
+    /// Set the widget's parent (`Panel:SetParent(parent)`).
+    /// Indices + cycle protection.
     pub fn set_parent(&mut self, child: usize, parent: usize) {
         if child == parent {
-            return; // защита от цикла (сам себе родитель)
+            return; // cycle protection (self as parent)
         }
-        // отцепить от старого родителя
+        // detach from the old parent
         if let Some(old) = self.widgets.get(child).and_then(|w| w.parent) {
             if let Some(o) = self.widgets.get_mut(old) {
                 o.children.retain(|&c| c != child);
             }
         }
-        // привязать к новому
+        // attach to the new one
         if let Some(c) = self.widgets.get_mut(child) {
             c.parent = Some(parent);
         }
@@ -139,7 +143,7 @@ impl UiModel {
         }
     }
 
-    /// Получить родителя виджета (`Panel:GetParent()`).
+    /// Get the widget's parent (`Panel:GetParent()`).
     pub fn get_parent(&self, child: usize) -> Option<usize> {
         self.widgets.get(child).and_then(|w| w.parent)
     }
@@ -169,13 +173,13 @@ mod tests {
         assert_eq!(m.get_parent(btn), Some(frame));
         assert_eq!(m.widgets[frame].children, vec![btn]);
 
-        // смена родителя + отцепление от старого
+        // parent change + detach from the old one
         let other = m.add(Widget::new(WidgetKind::Panel));
         m.set_parent(btn, other);
         assert_eq!(m.get_parent(btn), Some(other));
         assert!(!m.widgets[frame].children.contains(&btn));
 
-        // защита от цикла
+        // cycle protection
         m.set_parent(frame, frame);
         assert_eq!(m.get_parent(frame), None);
     }
