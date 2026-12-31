@@ -20,7 +20,7 @@ mod viewports;
 use std::collections::{HashMap, HashSet};
 
 use eframe::egui::{CornerRadius, FontId, Pos2, Rect};
-use mlua::Table;
+use mlua::{Function, Table};
 
 use crate::engine::{DrawCmd, Engine, EngineCtx};
 use crate::runtime::convert::{read_color, to_color32};
@@ -137,6 +137,17 @@ impl Engine for EguiEngine {
         if resized {
             for root in &roots {
                 emit_resize(ctx.lua, root, sw as f64, sh as f64);
+            }
+        }
+
+        // Think hook (GMod semantics): called every frame for every widget
+        // that is laid out this frame, i.e. visible on screen. Errors are
+        // reported like Paint errors, the frame keeps running.
+        for (widget, _rect) in &flat {
+            if let Ok(Some(think)) = widget.get::<Option<Function>>("Think") {
+                if let Err(e) = think.call::<()>((widget.clone(),)) {
+                    eprintln!("[luau_ui] Think() error: {e}");
+                }
             }
         }
 

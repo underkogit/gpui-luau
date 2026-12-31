@@ -59,6 +59,12 @@ pub fn register(
         })?,
     )?;
 
+    // --- CurTime() -> uptime in seconds (since process start) ---------------
+    // The epoch is set once, at the first runtime creation (hot reload keeps
+    // the same epoch: new VMs share the static state).
+    init_uptime();
+    g.set("CurTime", lua.create_function(|_, ()| Ok(cur_time()))?)?;
+
     // --- Color(r, g, b [, a]) + presets ---------------------------------------
     g.set(
         "Color",
@@ -311,4 +317,28 @@ fn collect_windows(
         }
     }
     Ok(())
+}
+
+/// Monotonic process epoch for `CurTime()`; set once, read many times.
+static UPTIME_EPOCH: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Record the uptime epoch (called on every runtime creation; only the first
+/// call has an effect).
+pub fn init_uptime() {
+    let mut g = UPTIME_EPOCH.lock().unwrap_or_else(|e| e.into_inner());
+    if g.is_none() {
+        *g = Some(std::time::Instant::now());
+    }
+}
+
+/// Seconds since the process epoch (0.0 before initialization).
+pub fn cur_time() -> f64 {
+    match UPTIME_EPOCH
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+    {
+        Some(i) => i.elapsed().as_secs_f64(),
+        None => 0.0,
+    }
 }
