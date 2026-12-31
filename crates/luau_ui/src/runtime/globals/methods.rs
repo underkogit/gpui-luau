@@ -61,7 +61,13 @@ pub(super) fn install_methods(
                     }
                 }
             }
-            Ok((widget.get::<f64>("w")?, widget.get::<f64>("h")?))
+            // Docked widgets get their rect at layout time and keep stale
+            // w/h fields; fall back to the last layout rect (rect_w/rect_h).
+            let w = widget.get::<f64>("w").unwrap_or(0.0);
+            let h = widget.get::<f64>("h").unwrap_or(0.0);
+            let rw = widget.get::<f64>("rect_w").unwrap_or(0.0);
+            let rh = widget.get::<f64>("rect_h").unwrap_or(0.0);
+            Ok((if w > 0.0 { w } else { rw }, if h > 0.0 { h } else { rh }))
         })?,
     )?;
     let r_setpos = registry.clone();
@@ -101,7 +107,13 @@ pub(super) fn install_methods(
                     }
                 }
             }
-            Ok((widget.get::<f64>("x")?, widget.get::<f64>("y")?))
+            // Same fallback as GetSize: last layout rect for docked widgets.
+            let x = widget.get::<f64>("x").unwrap_or(0.0);
+            let y = widget.get::<f64>("y").unwrap_or(0.0);
+            let rx = widget.get::<f64>("rect_x").unwrap_or(0.0);
+            let ry = widget.get::<f64>("rect_y").unwrap_or(0.0);
+            let moved = x != 0.0 || y != 0.0;
+            Ok((if moved { x } else { rx }, if moved { y } else { ry }))
         })?,
     )?;
 

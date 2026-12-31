@@ -156,6 +156,8 @@ pub(super) fn layout_widget(
         .zip(widget.get::<f64>("rect_h").ok());
     let _ = widget.set("rect_w", rw);
     let _ = widget.set("rect_h", rh);
+    let _ = widget.set("rect_x", rect.left() as f64);
+    let _ = widget.set("rect_y", rect.top() as f64);
     if let Some((pw, ph)) = prev {
         if pw != rw || ph != rh {
             if let Ok(Some(f)) = widget.get::<Option<Function>>("OnSizeChanged") {
