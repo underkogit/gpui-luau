@@ -2,7 +2,8 @@
 resolver = "2"
 members = [
     "crates/luau_ui",
-    "crates/luau_ui_app",
+    "demos/luau_ui_app",
+    "demos/custom_class",
 ]
 
 [workspace.package]
