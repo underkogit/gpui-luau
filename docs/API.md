@@ -281,7 +281,7 @@ pre-computed buffer. `vgui.GetWindows()` — the list of running windows;
 
 ## 11. Hot reload (Debug only)
 
-In Debug builds of the demo apps, `luau_ui::run(script, watch)` receives the
+In Debug builds of the demo apps, `luau_ui::run(script, watch, extensions)` receives the
 path of the .luau file:
 
 - a background thread checks the file mtime every 300 ms; after detection it
@@ -299,7 +299,41 @@ Release builds have no watching (`watch = None`).
 
 ---
 
-## 12. Build and tests
+## 12. Rust extensions (LuauExt)
+
+Custom Rust functions for the VM are registered through the extension API:
+
+```rust
+use std::sync::Arc;
+use luau_ui::{mlua::Lua, LuauExt};
+
+let exts: Vec<LuauExt> = vec![Arc::new(|lua: &Lua| {
+    // Global function: rust_add(a, b) -> a + b
+    lua.globals().set(
+        "rust_add",
+        lua.create_function(|_, (a, b): (f64, f64)| Ok(a + b))?,
+    )?;
+    // Module table: extmod.mul(a, b)
+    let m = lua.create_table()?;
+    m.set("mul", lua.create_function(|_, (a, b): (f64, f64)| Ok(a * b))?)?;
+    lua.globals().set("extmod", m)?;
+    Ok(())
+})];
+luau_ui::run(&src, watch.as_deref(), exts)?;
+```
+
+- Extensions are applied on **every** runtime creation — including hot reload —
+  so the custom functions survive a script save.
+- They are applied after the built-in globals: extensions may use them
+  (`Color`, `draw.*`, `vgui.*`).
+- Closures capture shared state via `Arc`; remember the single-thread rule:
+  never capture `&Lua` or non-`Send` values.
+- Working example: `demos/rust_ext` (script `ui/ext.luau` calls `rust_add`,
+  `extmod.mul`, `extmod.fib`).
+
+---
+
+## 13. Build and tests
 
 ```bash
 cargo check --workspace
@@ -312,7 +346,7 @@ Dependencies: `mlua` (Luau), `egui`/`eframe` 0.38, `winapi` (monitors/windows).
 
 ---
 
-## 13. Limitations and known nuances
+## 14. Limitations and known nuances
 
 - Fixed-width font (`CHAR_W = 7.5`): Cyrillic/Latin share the width; text
   overflow is clipped, not wrapped.

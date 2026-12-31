@@ -29,6 +29,10 @@ the rendering is done by a Rust engine on top of **egui/eframe**.
   a custom widget in a separate .luau file: a `PANEL` table with `Init()` /
   `Paint(self, w, h)`, inheriting from built-in classes (`Panel`, `Button`, ...)
   or from other registered classes; example — in [docs/API.md](docs/API.md) (§3.1).
+- **Rust extensions**: custom Rust functions callable from Luau — `LuauExt`
+  closures receive the VM and register globals/tables; applied on every
+  runtime creation (including hot reload); example — in
+  [docs/API.md](docs/API.md) (§12) and `demos/rust_ext`.
 - **Hot reload (Debug builds only)**: the script is read from a file and watched —
   saving the file re-runs it and redraws the widget tree in the same window
   without restarting the process.
@@ -41,6 +45,7 @@ Requires a Rust (stable) toolchain. From the repository root:
 cargo run -p luau_ui_app                # widgets demo (demos/luau_ui_app/ui/window.luau)
 cargo run -p luau_ui_app -- path/to/ui.luau   # your own .luau script
 cargo run -p custom_class_demo          # user classes demo (demos/custom_class/ui/panel.luau)
+cargo run -p rust_ext_demo              # custom Rust functions demo (demos/rust_ext/ui/ext.luau)
 ```
 
 **Hot reload in Debug:** the demo projects read their script from a file
@@ -89,6 +94,9 @@ demos/              -- demo projects (all text projects live here)
   custom_class/     -- user classes demo (vgui.Register)
     ui/panel.luau   -- PANEL + Init/Paint + vgui.Register("MyFirstPanel", ...)
     src/main.rs     -- entry point (same cfg pattern as luau_ui_app)
+  rust_ext/         -- custom Rust functions demo (extension API)
+    ui/ext.luau     -- demo script calling rust_add / extmod.*
+    src/main.rs     -- entry point; registers LuauExt closures
 docs/
   API.md            -- full API and architecture description
 Temp/               -- working notes / design docs (git-ignored)
