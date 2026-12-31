@@ -125,6 +125,69 @@ sheet:AddSheet( "Overview", overview )
 sheet:AddSheet( "Logs", logs )
 sheet:AddSheet( "Settings", settings )
 
+-- Tab 4 "Widgets": Slider / ColorPalette / ColorCube / Tooltip / Tree +
+-- draw.DrawText + gui.MousePos showcase.
+local widgets = vgui.Create( "DPanel", sheet )
+widgets:SetParent( sheet )
+widgets:SetBackgroundColor( color_white )
+widgets:Dock( FILL )  -- panel without size = 0x0; FILL fills the tab content area
+
+local slider = vgui.Create( "DSlider", widgets )
+slider:SetPos( 12, 8 )
+slider:SetSize( 420, 24 )
+local sliderLabel = vgui.Create( "DLabel", widgets )
+sliderLabel:SetText( "Slider: 0.00" )
+sliderLabel:SetPos( 12, 34 )
+sliderLabel:SizeToContents()
+sliderLabel:SetTextColor( Color( 30, 30, 30 ) )
+slider:On( "click", function( self )
+    local x, y = gui.MousePos()
+    sliderLabel:SetText( "Slider: " .. string.format( "%.2f", self:GetValue() )
+        .. "  cursor: " .. math.floor( x ) .. "," .. math.floor( y ) )
+    print( "Slider value:", self:GetValue() )
+end )
+
+local palette = vgui.Create( "DColorPalette", widgets )
+palette:SetPos( 12, 60 )
+palette:SetSize( 200, 90 )
+palette:On( "click", function( self )
+    local c = self:GetColor()
+    print( "Palette color:", c.r, c.g, c.b )
+end )
+
+local cube = vgui.Create( "DColorCube", widgets )
+cube:SetPos( 230, 60 )
+cube:SetSize( 200, 90 )
+cube:On( "click", function( self )
+    local c = self:GetColor()
+    print( "Cube color:", c.r, c.g, c.b )
+end )
+
+local tree = vgui.Create( "DTree", widgets )
+tree:SetPos( 12, 160 )
+tree:SetSize( 200, 100 )
+local root1 = tree:Add( "Your Spawnlists", 0 )
+local leaf1 = tree:Add( "Construction Props", root1 )
+local root2 = tree:Add( "Models", 0 )
+local leaf2 = tree:Add( "props.mdl", root2 )
+local leaf3 = tree:Add( "materials.mdl", root2 )
+tree:On( "click", function( self )
+    print( "Tree selected:", self:GetSelected() )
+end )
+
+local tooltip = vgui.Create( "DTooltip", widgets )
+tooltip:SetText( "Hover me for tooltip" )
+tooltip:SetPos( 230, 160 )
+tooltip:SetSize( 90, 16 )
+
+-- draw.DrawText demo: painted every frame by the panel Paint (widget-local).
+widgets.Paint = function( self, w, h )
+    draw.RoundedBox( 4, 0, 0, w, h, Color( 240, 240, 240, 255 ) )
+    draw.DrawText( "draw.DrawText + TEXT_ALIGN_CENTER", "DermaDefault",
+        w / 2, h - 14, Color( 41, 128, 185, 255 ), TEXT_ALIGN_CENTER )
+end
+sheet:AddSheet( "Widgets", widgets )
+
 -- ---------------------------------------------------------------------------
 -- OS events → UI (two-level model, Temp/04_examples.md)
 -- ---------------------------------------------------------------------------
