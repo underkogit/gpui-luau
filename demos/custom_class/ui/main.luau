@@ -9,15 +9,18 @@ frame:SetSize( 400, 400 )
 frame:Center()
 frame:Show()
 
--- A panel without SetSize or Dock is 0x0 (GMod semantics). Dock(FILL) fills
--- the frame content area minus sibling dock strips — no manual SetSize needed.
+-- Dock(FILL): the panel fills the frame client area (below the title bar).
+-- Paint receives the exact content rect (w, h) — no "+20" hack needed:
+-- the engine keeps the frame content area in sync with the window.
 local panel = vgui.Create( "MyFirstPanel", frame )
 panel:Dock( FILL )
 panel.Paint = function( self, w, h )
     draw.RoundedBox( 4, 0, 0, w, h, Color( 33, 255, 0, 255 ) )
 end
 
--- Child docks: a RIGHT strip on the right, a BOTTOM strip at the bottom.
+-- Child docks take strips INSIDE the panel (GMod semantics): panel2 paints
+-- its own background on the right strip, the label on the bottom strip.
+-- They are drawn ON TOP of the panel background, which stays full-size.
 local panel2 = vgui.Create( "MyFirstPanel", panel )
 panel2:SetSize( 100, 0 )
 panel2:Dock( RIGHT )
@@ -30,16 +33,6 @@ label:SetText( "MyFirstPanel registered" )
 label:Dock( BOTTOM )
 label:SizeToContents()
 label:SetTextColor( color_white )
-
--- Think runs every frame while the panel is laid out (visible); CurTime() is
--- the process uptime in seconds. Printed every ~2 seconds to keep the log sane.
-local ticks = 0
-panel.Think = function( self )
-    ticks = ticks + 1
-    if ticks % 120 == 0 then
-        print( "Think tick", ticks, string.format( "uptime %.1fs", CurTime() ) )
-    end
-end
 
 print( "=== custom classes ok ===" )
 return frame
