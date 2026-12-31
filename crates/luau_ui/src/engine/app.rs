@@ -54,6 +54,8 @@ pub struct LuauApp {
     /// Directory of the main script (for `include(path)` in multi-file projects):
     /// set as the `_script_dir` global on every runtime, including reloads.
     script_dir: String,
+    /// The RawLoader for the Image widget is registered once per context.
+    loader_added: bool,
 }
 
 impl LuauApp {
@@ -74,6 +76,7 @@ impl LuauApp {
             hot_active,
             extensions,
             script_dir,
+            loader_added: false,
         }
     }
 }
@@ -102,6 +105,14 @@ impl App for LuauApp {
                 w.set_visible(false);
                 w.set_visible(true);
             }
+        }
+
+        // Register the Image widget loader once per context (decodes
+        // png/jpg/bmp/svg from disk; egui caches textures per uri).
+        if !self.loader_added {
+            ui.ctx()
+                .add_image_loader(std::sync::Arc::new(crate::engine::egui::images::RawLoader));
+            self.loader_added = true;
         }
 
         // Real bounds of the main window -> registry (WinFrame GetSize/GetPos).

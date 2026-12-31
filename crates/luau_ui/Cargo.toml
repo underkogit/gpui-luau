@@ -10,6 +10,9 @@ mlua = { version = "0.12.3", features = ["luau"] }
 # Render engine: eframe (egui). Immediate-mode maps onto Paint(self,w,h) 1:1
 # (see Temp/02_research_engines.md — the egui/eframe recommendation).
 eframe = "0.38"
+# Image decoding for the Image widget (PNG/JPEG/BMP) + SVG rasterization.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp"] }
+resvg = { version = "0.45", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # EnumDisplayMonitors — monitor list for ScreenCenter(n) (task 07).

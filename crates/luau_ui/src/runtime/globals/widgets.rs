@@ -26,6 +26,7 @@ pub(super) fn kind_of(class: &str) -> Option<&'static str> {
         "DLabel" | "Label" => Some("Label"),
         // DCheckBox = toggle (checkbox + text).
         "DCheckBox" | "CheckBox" => Some("CheckBox"),
+        "DImage" | "Image" => Some("Image"),
         // DScrollPanel = scrollable area (mouse wheel -> scroll_y).
         "DScrollPanel" | "ScrollPanel" | "ScrollView" => Some("ScrollPanel"),
         "DPropertySheet" | "PropertySheet" => Some("Sheet"),

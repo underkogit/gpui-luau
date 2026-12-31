@@ -14,6 +14,7 @@
 
 mod draw;
 mod events;
+pub mod images;
 mod layout;
 mod viewports;
 

@@ -161,6 +161,16 @@ impl EguiEngine {
                     }
                 }
             }
+            // Image / SVG: egui loads the file through our RawLoader and
+            // caches the texture per uri (decode happens at most once).
+            "Image" => {
+                if let Ok(src) = widget.get::<String>("src") {
+                    if !src.is_empty() {
+                        let img = eframe::egui::widgets::Image::new(src.as_str());
+                        ctx.ui.put(*rect, img);
+                    }
+                }
+            }
             // Tooltip: floating text box near the cursor while hovered.
             "Tooltip" => {
                 let text = widget.get::<String>("text").unwrap_or_default();
