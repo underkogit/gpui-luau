@@ -54,6 +54,7 @@ Runtime modules (`crates/luau_ui/src/runtime`):
 |---|---|---|
 | `print` | `print(...)` | Prints the arguments joined by two spaces (stdout). |
 | `ScreenSize` | `ScreenSize() -> w, h` | Client area size of the main window (egui points). |
+| `CurTime` | `CurTime() -> seconds` | Process uptime in seconds (monotonic, survives hot reload). |
 | `ScreenCenter` | `ScreenCenter(n) -> cx, cy` | Center of monitor #`n` in physical pixels. |
 | `gui.MousePos` | `gui.MousePos() -> x, y` | Cursor position in client-area coordinates; `0, 0` when not visible. |
 | `input.GetCursorPos` | `input.GetCursorPos() -> x, y` | Same as `gui.MousePos()` (GMod-style alias). |
@@ -129,6 +130,8 @@ Rules:
 - `PANEL` is a plain table with colon-syntax methods; `Paint(self, w, h)` is
   painted before text (the same pipeline as built-in widgets);
 - `Init()` is called by the engine on `vgui.Create` (if defined);
+- `Think()` — optional hook called every frame while the widget is laid out
+  (visible); GMod `Think` semantics. Errors are reported, the frame continues.
 - `OnSizeChanged(w, h)` — optional hook called by the engine on every rect
   change (window resize), analogous to `Paint`;
 - `base` is a built-in class name (`Panel`, `Button`, `Label`, `CheckBox`,
@@ -154,9 +157,9 @@ example: `demos/custom_class` (`ui/main.luau` + `ui/panel.luau`).
 | Method | Signature | Description |
 |---|---|---|
 | `SetSize` | `widget:SetSize(w, h)` | Widget size. |
-| `GetSize` | `widget:GetSize() -> w, h` | Size; for a running `WinFrame` — the real OS window size. |
+| `GetSize` | `widget:GetSize() -> w, h` | Size; for a running `WinFrame` — the real OS window size. Docked widgets fall back to the last layout rect (fields stay stale before layout). |
 | `SetPos` | `widget:SetPos(x, y)` | Position (deferred for a running secondary window). |
-| `GetPos` | `widget:GetPos() -> x, y` | Position. |
+| `GetPos` | `widget:GetPos() -> x, y` | Position; same layout fallback as `GetSize` for docked widgets. |
 | `Center` | `widget:Center([monitor])` | `WinFrame` — center of the monitor; otherwise center relative to the parent. |
 | `SetParent` | `widget:SetParent(parent)` | Parent (`nil` — detach to roots). |
 | `GetParent` | `widget:GetParent() -> parent` | Current parent. |

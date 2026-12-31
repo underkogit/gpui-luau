@@ -61,7 +61,8 @@ Working example: `demos/rust_ext`.
 
 ## Luau API cheat sheet
 
-Globals: `print(...)`, `ScreenSize()`, `ScreenCenter(n)`, `Color(r,g,b[,a])`,
+Globals: `print(...)`, `ScreenSize()`, `ScreenCenter(n)`, `CurTime()` (uptime, s),
+`Color(r,g,b[,a])`,
 `gui.MousePos()` / `input.GetCursorPos()` (cursor in client coords),
 `include(path)` (multi-file projects: evaluates another .luau relative to the
 main script's directory),
@@ -93,7 +94,8 @@ Fields: `kind`, `x`, `y`, `w`, `h`, `text`, `title`, `bg`, `text_color`,
 `active_sheet`, `value` (slider 0..1), `hue` (cube), `selected`
 (palette/tree), `nodes` (tree), `Paint`, `OnSizeChanged`.
 
-Events: `On("click", fn)`, `On("resize", fn)` (callback gets `(self, w, h)`).
+Events: `On("click", fn)`, `On("resize", fn)` (callback gets `(self, w, h)`);
+`widget.Think = function(self) ... end` runs every frame while visible.
 
 `widget.Paint = function(self, w, h) ... end` — custom drawing; commands inside
 are in widget-relative coordinates; text is painted ON TOP of Paint; having
