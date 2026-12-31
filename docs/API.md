@@ -210,6 +210,10 @@ A widget is a Lua table; read/write fields directly:
 
 ## 6. Painting: background, `Paint`, text
 
+The frame content area (where children and `Dock(FILL)` live) starts BELOW the
+title bar for both `Frame` and `WinFrame`; `Paint(w, h)` receives exactly that
+rect, so no manual size corrections are needed.
+
 Per-widget order per frame: **background → `Paint` → text**.
 
 - `SetBackgroundColor(color)` / field `bg` — widget background (dark gray by default).
