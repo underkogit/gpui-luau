@@ -51,6 +51,9 @@ pub struct LuauApp {
     /// Rust extensions (custom Luau functions): re-applied on every runtime
     /// creation, including hot reload.
     extensions: Vec<LuauExt>,
+    /// Directory of the main script (for `include(path)` in multi-file projects):
+    /// set as the `_script_dir` global on every runtime, including reloads.
+    script_dir: String,
 }
 
 impl LuauApp {
@@ -60,6 +63,7 @@ impl LuauApp {
         hot_pending: Arc<Mutex<Option<String>>>,
         hot_active: bool,
         extensions: Vec<LuauExt>,
+        script_dir: String,
     ) -> Self {
         Self {
             runtime,
@@ -69,6 +73,7 @@ impl LuauApp {
             hot_pending,
             hot_active,
             extensions,
+            script_dir,
         }
     }
 }
@@ -183,6 +188,15 @@ impl LuauApp {
                 return;
             }
         };
+        // `_script_dir` for `include(path)` must exist in the fresh VM too.
+        if let Err(e) = fresh
+            .lua()
+            .globals()
+            .set("_script_dir", self.script_dir.clone())
+        {
+            eprintln!("[luau_ui] hot reload: failed to set script dir: {e}");
+            return;
+        }
         if let Err(e) = fresh.eval(&src) {
             eprintln!("[luau_ui] hot reload: script error: {e}");
             return;
@@ -250,6 +264,16 @@ pub fn run(script: &str, watch: Option<&Path>, extensions: Vec<LuauExt>) -> Resu
     // Extensions are applied at runtime creation — BEFORE the script eval,
     // so the script may call the custom functions at the top level.
     let runtime = Runtime::new_with_extensions(extensions.clone()).map_err(|e| e.to_string())?;
+    // Directory of the main script: `include(path)` resolves relative to it.
+    let script_dir = watch
+        .and_then(|p| p.parent())
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|| ".".to_string());
+    runtime
+        .lua()
+        .globals()
+        .set("_script_dir", script_dir.clone())
+        .map_err(|e| e.to_string())?;
     runtime.eval(script).map_err(|e| e.to_string())?;
 
     let hot_changed = Arc::new(AtomicBool::new(false));
@@ -294,6 +318,7 @@ pub fn run(script: &str, watch: Option<&Path>, extensions: Vec<LuauExt>) -> Resu
                 hot_pending,
                 watch.is_some(),
                 extensions,
+                script_dir,
             )))
         }),
     )

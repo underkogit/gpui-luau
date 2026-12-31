@@ -2,7 +2,8 @@
 //!
 //! Registered: `print`, `ScreenSize`, `Color` (+ `color_white`/`color_black`),
 //! the Dock constants (`FILL`/`TOP`/`BOTTOM`/`LEFT`/`RIGHT`), `draw.RoundedBox`,
-//! `draw.Line`, the `_roots` table (tree roots) and `vgui.Create(classname [, parent])`.
+//! `draw.Line`, the `_roots` table (tree roots), `include(path)` (multi-file
+//! projects) and `vgui.Create(classname [, parent])`.
 //!
 //! The widget tree lives in Luau: every widget is a table with a methods metatable.
 //! Widget identity is the `_uid` counter (table comparison in Luau is unreliable).
@@ -143,6 +144,24 @@ pub fn register(
             Ok((cx as f64, cy as f64))
         })?,
     )?;
+
+    // --- include(path): read a .luau file relative to the main script's directory
+    // (the `_script_dir` global is set by `run()`) and evaluate it in the same VM.
+    // For multi-file projects: e.g. a panel-registration file + a main UI file.
+    let include = lua.create_function(|lua, path: String| -> mlua::Result<mlua::Value> {
+        let dir = lua
+            .globals()
+            .get::<String>("_script_dir")
+            .unwrap_or_else(|_| ".".to_string());
+        let full = std::path::Path::new(&dir).join(&path);
+        let src = std::fs::read_to_string(&full).map_err(|e| {
+            mlua::Error::RuntimeError(format!("include: cannot read {full:?}: {e}"))
+        })?;
+        let chunk = lua.load(&src).set_name(full.display().to_string());
+        let v: mlua::Value = chunk.eval()?;
+        Ok(v)
+    })?;
+    g.set("include", include)?;
 
     // --- Shared widget methods: one table for the whole VM (callbacks capture
     // Arcs, and the widget itself arrives as an argument — nothing to split per widget).
