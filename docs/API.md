@@ -125,6 +125,8 @@ Rules:
 - `PANEL` is a plain table with colon-syntax methods; `Paint(self, w, h)` is
   painted before text (the same pipeline as built-in widgets);
 - `Init()` is called by the engine on `vgui.Create` (if defined);
+- `OnSizeChanged(w, h)` — optional hook called by the engine on every rect
+  change (window resize), analogous to `Paint`;
 - `base` is a built-in class name (`Panel`, `Button`, `Label`, `CheckBox`,
   `ScrollPanel`, `Sheet`, `WinFrame`, `Frame`) or another registered class;
   `kind` is inherited from the base, so engine behavior (click, text,
@@ -231,7 +233,11 @@ end
 
 - `"click"` — click on the widget (button, checkbox; the checkbox additionally
   toggles `checked` before the callback);
-- `"resize"` — window resize (`WinFrame`): the callback receives `(self, w, h)`.
+- `"resize"` — size change: for `WinFrame` on window resize; for any other
+  widget when its rect changes (window resize, dock change). The callback
+  receives `(self, w, h)`.
+- User classes may also define a `PANEL:OnSizeChanged(w, h)` hook (analogous
+  to `Paint`): the engine calls it on every rect change, before the listeners.
 
 Callbacks run in the render thread of the frame; move heavy work out yourself.
 

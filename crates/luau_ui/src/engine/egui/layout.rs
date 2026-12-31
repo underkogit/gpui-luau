@@ -1,8 +1,9 @@
 //! Widget tree layout: absolute rects honoring the parent,
 //! `Dock` and `SizeToContents` (the model lives in Luau, Rust only computes rects).
 
+use super::events::emit_resize;
 use eframe::egui::{Pos2, Rect, Vec2};
-use mlua::{Lua, Table};
+use mlua::{Function, Lua, Table};
 
 /// Title bar height of a `DFrame` (px).
 pub(super) const TITLE_BAR_H: f32 = 24.0;
@@ -144,6 +145,25 @@ pub(super) fn layout_widget(
         }
     };
     out.push((widget.clone(), rect));
+
+    // Resize event: when the widget rect changes (window resize, dock change),
+    // record the new size and notify: the `OnSizeChanged` hook (user classes,
+    // analogous to `Paint`) and the "resize" pub/sub listeners.
+    let (rw, rh) = (rect.width() as f64, rect.height() as f64);
+    let prev = widget
+        .get::<f64>("rect_w")
+        .ok()
+        .zip(widget.get::<f64>("rect_h").ok());
+    let _ = widget.set("rect_w", rw);
+    let _ = widget.set("rect_h", rh);
+    if let Some((pw, ph)) = prev {
+        if pw != rw || ph != rh {
+            if let Ok(Some(f)) = widget.get::<Option<Function>>("OnSizeChanged") {
+                let _ = f.call::<()>((widget.clone(), rw, rh));
+            }
+            emit_resize(lua, widget, rw, rh);
+        }
+    }
 
     let kind = widget.get::<String>("kind").unwrap_or_default();
 
