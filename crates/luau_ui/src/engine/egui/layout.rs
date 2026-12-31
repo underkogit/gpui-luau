@@ -54,7 +54,42 @@ pub(super) fn layout_widget(
     // Position: either absolute x/y relative to the parent, or Dock.
     let dock = widget.get::<Option<String>>("dock").ok().flatten();
     let rect = match dock.as_deref() {
-        Some("FILL") => parent_rect,
+        // FILL = parent rect minus the space reserved by sibling docks
+        // (GMod semantics: TOP/BOTTOM/LEFT/RIGHT siblings take their strip,
+        // FILL gets the remainder).
+        Some("FILL") => {
+            let mut top = 0.0f32;
+            let mut bot = 0.0f32;
+            let mut lft = 0.0f32;
+            let mut rgt = 0.0f32;
+            let uid = widget.get::<u64>("_uid").unwrap_or(0);
+            if let Ok(Some(parent)) = widget.get::<Option<Table>>("parent") {
+                if let Ok(children) = parent.get::<Table>("children") {
+                    let n = children.len().unwrap_or(0);
+                    for i in 1..=n {
+                        if let Ok(ch) = children.get::<Table>(i) {
+                            if ch.get::<u64>("_uid").unwrap_or(0) == uid {
+                                continue;
+                            }
+                            match ch.get::<Option<String>>("dock").ok().flatten().as_deref() {
+                                Some("TOP") => top += ch.get::<f64>("h").unwrap_or(0.0) as f32,
+                                Some("BOTTOM") => bot += ch.get::<f64>("h").unwrap_or(0.0) as f32,
+                                Some("LEFT") => lft += ch.get::<f64>("w").unwrap_or(0.0) as f32,
+                                Some("RIGHT") => rgt += ch.get::<f64>("w").unwrap_or(0.0) as f32,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+            Rect::from_min_size(
+                Pos2::new(parent_rect.left() + lft, parent_rect.top() + top),
+                Vec2::new(
+                    (parent_rect.width() - lft - rgt).max(0.0),
+                    (parent_rect.height() - top - bot).max(0.0),
+                ),
+            )
+        }
         Some("TOP") => Rect::from_min_size(
             Pos2::new(parent_rect.left(), parent_rect.top()),
             Vec2::new(parent_rect.width(), h),
