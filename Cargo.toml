@@ -4,6 +4,7 @@ members = [
     "crates/luau_ui",
     "demos/luau_ui_app",
     "demos/custom_class",
+    "demos/rust_ext",
 ]
 
 [workspace.package]

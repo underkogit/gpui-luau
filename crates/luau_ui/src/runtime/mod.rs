@@ -175,6 +175,11 @@ pub fn find_widget(lua: &Lua, uid: u64) -> Option<Table> {
     walk(&roots, uid)
 }
 
+/// Luau extension: a closure that registers custom Rust functions in the VM.
+/// Applied on every `Runtime` creation (including hot reload), after the
+/// built-in globals — so extensions may use them.
+pub type LuauExt = Arc<dyn Fn(&Lua) -> mlua::Result<()> + Send + Sync>;
+
 /// Luau runtime + render engine.
 pub struct Runtime {
     lua: Lua,
@@ -196,6 +201,11 @@ pub struct Runtime {
 impl Runtime {
     /// Create the VM and register all primitives.
     pub fn new() -> mlua::Result<Self> {
+        Self::new_with_extensions(Vec::new())
+    }
+
+    /// Create the runtime with the given extensions (applied after the globals).
+    pub fn new_with_extensions(exts: Vec<LuauExt>) -> mlua::Result<Self> {
         let lua = Lua::new();
         let queue = Arc::new(Mutex::new(Vec::new()));
         let screen_size = Arc::new(Mutex::new((1280.0, 720.0)));
@@ -208,7 +218,8 @@ impl Runtime {
             registry.clone(),
             monitors.clone(),
         )?;
-        Ok(Self {
+        // Extensions after the globals: they may use the built-in primitives.
+        let rt = Self {
             lua,
             engine: EguiEngine::new(),
             queue,
@@ -217,7 +228,11 @@ impl Runtime {
             events: Arc::new(Mutex::new(Vec::new())),
             buffers: Arc::new(Mutex::new(HashMap::new())),
             monitors,
-        })
+        };
+        for ext in exts {
+            ext(rt.lua())?;
+        }
+        Ok(rt)
     }
 
     pub fn lua(&self) -> &Lua {

@@ -40,7 +40,7 @@ fn main() {
 
     // The library itself: creates the Luau runtime, executes the script, raises
     // the window and renders the widget tree every frame (errors are not swallowed).
-    if let Err(e) = luau_ui::run(&src, watch.as_deref()) {
+    if let Err(e) = luau_ui::run(&src, watch.as_deref(), vec![]) {
         eprintln!("[luau_ui] Startup error: {e}");
         std::process::exit(1);
     }

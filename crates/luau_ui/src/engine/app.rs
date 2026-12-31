@@ -31,7 +31,7 @@ use eframe::{
     run_native, App, CreationContext, Frame, NativeOptions,
 };
 
-use crate::runtime::Runtime;
+use crate::runtime::{LuauExt, Runtime};
 
 /// Ready-made application: executes a .luau script and renders its widget tree.
 pub struct LuauApp {
@@ -48,6 +48,9 @@ pub struct LuauApp {
     /// otherwise the eframe winit loop sleeps without external events (window
     /// not focused) and the saved file goes unnoticed.
     hot_active: bool,
+    /// Rust extensions (custom Luau functions): re-applied on every runtime
+    /// creation, including hot reload.
+    extensions: Vec<LuauExt>,
 }
 
 impl LuauApp {
@@ -56,6 +59,7 @@ impl LuauApp {
         hot_changed: Arc<AtomicBool>,
         hot_pending: Arc<Mutex<Option<String>>>,
         hot_active: bool,
+        extensions: Vec<LuauExt>,
     ) -> Self {
         Self {
             runtime,
@@ -64,6 +68,7 @@ impl LuauApp {
             hot_changed,
             hot_pending,
             hot_active,
+            extensions,
         }
     }
 }
@@ -171,7 +176,7 @@ impl LuauApp {
                 ctx.send_viewport_cmd_to(ViewportId::from_hash_of(uid), ViewportCommand::Close);
             }
         }
-        let fresh = match Runtime::new() {
+        let fresh = match Runtime::new_with_extensions(self.extensions.clone()) {
             Ok(rt) => rt,
             Err(e) => {
                 eprintln!("[luau_ui] hot reload: runtime error: {e}");
@@ -234,12 +239,17 @@ fn spawn_hot_reload(
 /// is re-executed in a fresh runtime without restarting the window. `None` —
 /// no watching (Release behavior).
 ///
+/// `extensions` — custom Rust functions for the VM (see `runtime::LuauExt`);
+/// re-applied on every runtime creation, including hot reload.
+///
 /// Script/window errors are returned to the caller (the demo does not swallow them).
 ///
 /// Main window geometry comes from the registry: the first created `WinFrame`
 /// (task 07) sets title/size/position (centered → monitor center).
-pub fn run(script: &str, watch: Option<&Path>) -> Result<(), String> {
-    let runtime = Runtime::new().map_err(|e| e.to_string())?;
+pub fn run(script: &str, watch: Option<&Path>, extensions: Vec<LuauExt>) -> Result<(), String> {
+    // Extensions are applied at runtime creation — BEFORE the script eval,
+    // so the script may call the custom functions at the top level.
+    let runtime = Runtime::new_with_extensions(extensions.clone()).map_err(|e| e.to_string())?;
     runtime.eval(script).map_err(|e| e.to_string())?;
 
     let hot_changed = Arc::new(AtomicBool::new(false));
@@ -283,6 +293,7 @@ pub fn run(script: &str, watch: Option<&Path>) -> Result<(), String> {
                 hot_changed,
                 hot_pending,
                 watch.is_some(),
+                extensions,
             )))
         }),
     )

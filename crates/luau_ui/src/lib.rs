@@ -155,6 +155,9 @@ pub mod runtime;
 pub use engine::app::{run, LuauApp};
 pub use engine::{DrawCmd, Engine};
 pub use runtime::Runtime;
+// Re-exports for extension authors: mlua types + the extension type.
+pub use mlua;
+pub use runtime::LuauExt;
 
 #[cfg(test)]
 mod tests {
